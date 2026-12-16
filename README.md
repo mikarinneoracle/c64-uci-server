@@ -1,4 +1,4 @@
-# c64-uci-server
+# C64U networking sys lib for BASIC (UCI)
 
 Two-way BASIC V2 networking via `SYS` on the Commodore 64 Ultimate and Ultimate-II+, with CRC verification built into the network library. The single-file Python 3 backend returns your message with a UTC timestamp and a server-wide hit counter.
 

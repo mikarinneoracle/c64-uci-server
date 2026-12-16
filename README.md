@@ -35,3 +35,28 @@ The library occupies `$C000–$CFFF`. Set the host and port before connecting.
 | `51717`, `51968` / `$CA05`, `$CB00` | Send length and start of the send buffer |
 | `51718`, `52224` / `$CA06`, `$CC00` | Reply length and start of the receive buffer |
 | `51712` / `$CA00` | 0 = success, 1 = no complete reply, 128 = bad CRC, 129 = networking error |
+
+## Bonus Challenge: Build Your Own BASIC Game Client
+
+The games update for the public test server (`129.146.30.108:19832`) adds two stateful mini-games so you can practice writing your own BASIC V2 game client on top of `net-lib.prg`.
+
+- **Request format:** `<SESSION_ID>:<GAME>:<INPUT>`
+- **Reply format:** `<SESSION_ID>:<GAME>:<INPUT>:<OUTPUT>`
+
+### 1. `HANGMAN` (English words, 6 tries)
+
+- **Start:** `MYID:HANGMAN:NEW` → `MYID:HANGMAN:NEW:______:6`. The English word has 5–8 letters.
+- **Guess a letter:** `MYID:HANGMAN:A` → `MYID:HANGMAN:A:BA_A_A:5` is an example of a reply partway through a game. A new wrong guess costs one try. Repeated letters leave the board and tries as they were.
+- **Finish:** The reply reveals the word with `:WIN` or `:LOSE`, for example `MYID:HANGMAN:N:BANANA:WIN`.
+
+### 2. `MASTERMIND` (4-digit secret, 10 tries)
+
+- **Start:** `MYID:MASTERMIND:NEW` → `MYID:MASTERMIND:NEW:****:10`. The secret has four distinct digits and may start with zero.
+- **Guess 4 digits:** `MYID:MASTERMIND:1234` → `MYID:MASTERMIND:1234:*-+-:9`. Each symbol rates the corresponding digit in the guess. `+` is the right digit in the right spot, `-` is the right digit in another spot, and `*` is an unmatched digit. An exact match consumes that digit before misplaced matches are scored.
+- **Finish:** A win returns `++++:WIN`. A loss reveals the secret, for example `MYID:MASTERMIND:9999:5312:LOSE`.
+
+### Session and framing rules
+
+- Pick a unique session ID of 1–32 characters from `A–Z`, `0–9`, `_` and `-`. The server trims and uppercases each field. Use the same ID across TCP connections. Each ID has an independent session for each game, and `NEW` resets that game.
+- Sessions expire after 30 minutes idle. The server holds up to 1,024 sessions. The reply limit is 60 ASCII characters. Use the same length byte and CRC-8/SMBUS framing as the echo demo. A payload without a colon still receives the normal echo reply.
+- Invalid requests receive `ERR:FORMAT`, `ERR:GAME` or `ERR:INPUT`. A valid request can receive `<SESSION_ID>:<GAME>:<INPUT>:ERR:<CODE>`. Send `NEW` after `MISSING` or `ENDED`. Retry later after `FULL`.

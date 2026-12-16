@@ -4,6 +4,8 @@ Two-way BASIC V2 networking via `SYS` on the Commodore 64 Ultimate and Ultimate-
 
 Download the ready-to-run disk image (`c64-uci-demo.d64`) and the standalone library (`net-lib.prg`) from [C64 UCI Server on itch.io](https://ninja1970fin.itch.io/c64-uci-server). The [BASIC demo](examples/demo.bas) and [Python reference server](examples/server.py) are in the examples folder.
 
+![C64 BASIC demo sending messages and receiving timestamped replies](demo.png)
+
 ## Quick start
 
 1. On the Ultimate, enable the Ultimate Command Interface and connect the machine to the network. Download `c64-uci-demo.d64` from itch.io and mount it in drive 8.

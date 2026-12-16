@@ -46,19 +46,19 @@ The games update for the public test server (`129.146.30.108:19832`) adds two st
 
 ### 1. `HANGMAN` (English words, 6 tries)
 
-- **Start:** `HANGMAN:NEW` → `9F02B471D6AE38C15B004E72:HANGMAN:NEW:______:6`. The English word has 5–8 letters.
-- **Guess a letter:** `9F02B471D6AE38C15B004E72:HANGMAN:A` → `9F02B471D6AE38C15B004E72:HANGMAN:A:BA_A_A:5` is an example of a reply partway through a game. A new wrong guess costs one try. Repeated letters leave the board and tries as they were.
-- **Finish:** The reply reveals the word with `:WIN` or `:LOSE`, for example `9F02B471D6AE38C15B004E72:HANGMAN:N:BANANA:WIN`.
+- **Start:** `HANGMAN:NEW` → `9F02B4:HANGMAN:NEW:______:6`. The English word has 5–8 letters.
+- **Guess a letter:** `9F02B4:HANGMAN:A` → `9F02B4:HANGMAN:A:BA_A_A:5` is an example of a reply partway through a game. A new wrong guess costs one try. Repeated letters leave the board and tries as they were.
+- **Finish:** The reply reveals the word with `:WIN` or `:LOSE`, for example `9F02B4:HANGMAN:N:BANANA:WIN`.
 
 ### 2. `MASTERMIND` (4-digit secret, 10 tries)
 
-- **Start:** `MASTERMIND:NEW` → `71AB33750205BD9FC04A820E:MASTERMIND:NEW:****:10`. The secret has four distinct digits and may start with zero.
-- **Guess 4 digits:** `71AB33750205BD9FC04A820E:MASTERMIND:1234` → `71AB33750205BD9FC04A820E:MASTERMIND:1234:*-+-:9`. Each symbol rates the corresponding digit in the guess. `+` is the right digit in the right spot, `-` is the right digit in another spot, and `*` is an unmatched digit. An exact match consumes that digit before misplaced matches are scored.
-- **Finish:** A win returns `++++:WIN`. A loss reveals the secret, for example `71AB33750205BD9FC04A820E:MASTERMIND:9999:5312:LOSE`.
+- **Start:** `MASTERMIND:NEW` → `71AB33:MASTERMIND:NEW:****:10`. The secret has four distinct digits and may start with zero.
+- **Guess 4 digits:** `71AB33:MASTERMIND:1234` → `71AB33:MASTERMIND:1234:*-+-:9`. Each symbol rates the corresponding digit in the guess. `+` is the right digit in the right spot, `-` is the right digit in another spot, and `*` is an unmatched digit. An exact match consumes that digit before misplaced matches are scored.
+- **Finish:** A win returns `++++:WIN`. A loss reveals the secret, for example `71AB33:MASTERMIND:9999:5312:LOSE`.
 
 ### Session and framing rules
 
-- Store the 24-character hexadecimal ID from the first reply in a BASIC string and reuse it across TCP connections. Keep it private since it identifies your game. Each `<GAME>:NEW` starts a separate game with a fresh ID. The server trims and uppercases each field.
+- Store the 6-character hexadecimal ID from the first reply in a BASIC string and reuse it across TCP connections. Keep it private since it identifies your game. Each `<GAME>:NEW` starts a separate game with a fresh ID. The server trims and uppercases each field.
 - Sessions expire after 30 minutes idle. The server holds up to 1,024 sessions. The reply limit is 60 ASCII characters. Use the same length byte and CRC-8/SMBUS framing as the echo demo. A payload without a colon still receives the normal echo reply.
 - Invalid requests receive `ERR:FORMAT`, `ERR:GAME` or `ERR:INPUT`. A valid request can receive `<SESSION_ID>:<GAME>:<INPUT>:ERR:<CODE>`. Send `<GAME>:NEW` after `MISSING` or `ENDED`. A full server replies `ERR:FULL` to a new-game request.
 - Existing clients can still send `<SESSION_ID>:<GAME>:NEW` to start or reset a game under a chosen ID. Use `<GAME>:NEW` to let the server allocate the ID.

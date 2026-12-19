@@ -62,3 +62,27 @@ The output is `scopr/build/scopr-term.d64`. It includes `SCOPR-TERM` and
 Edit numbered BASIC lines directly on the C64 or edit the `.bas` file with
 a text editor. The build tokenizes the source with `petcat`. Use `LIST 5`
 after loading the program to see its build UUID.
+
+## How the code fits together
+
+```text
+BASIC client on the C64 -> Python TCP server -> Node.js command handler -> game engine
+```
+
+- [`c64/scopr-term.bas`](c64/scopr-term.bas) reads orders and draws the PETSCII
+  radar, contacts and game log on the C64.
+- [`server/scopr_server.py`](server/scopr_server.py) handles TCP framing and
+  game sessions. [`server/scopr.py`](server/scopr.py) starts the Node.js worker
+  and passes commands and replies between it and Python.
+- [`server/naval_teletype.mjs`](server/naval_teletype.mjs) interprets BASIC
+  commands and formats the radar data, messages and reports. Start here to
+  add a command or change its response.
+- [`server/naval_battle.mjs`](server/naval_battle.mjs) runs the shared game
+  rules, including turn order, combat, contact visibility and SIM tactics.
+  Both the BASIC client and the graphical PRG use this engine. Start here to
+  change how the SIM plays.
+- [`server/naval_pairing.mjs`](server/naval_pairing.mjs) manages the optional
+  browser pairing codes and verification.
+
+The engine still runs in Node.js when browser pairing is disabled, so the LAN
+server needs both Python and Node.js.

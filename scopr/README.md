@@ -12,6 +12,7 @@ from [SCOPR NAVAL-AIR on itch.io](https://ninja1970fin.itch.io/scopr-naval-air).
 The player guides cover both the BASIC V2 client and the separate graphical
 edition. The current graphical build goes by `scopr.prg`.
 
+- [NAVAL-AIR rules](docs/naval-air-rules.md)
 - [Player's guide (English)](docs/scopr-player-guide-en.pdf)
 - [Pelaajan opas (suomi)](docs/scopr-player-guide-fi.pdf)
 

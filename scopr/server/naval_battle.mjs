@@ -23,6 +23,7 @@ export const COMBAT_REPLY_BYTES = 69;
 export const BOMBER_REPLY_BYTES = 73;
 export const DEFAULT_WIN_LIMIT = 3;
 export const JET_RESERVE = 6;
+const JET_REFILL_TURNS = 5;
 export const DRONE_RESERVE = 6;
 export const DEFAULT_PORT = 19836;
 export const COMMAND = Object.freeze({ START: 0, LAUNCH: 2, POLL: 3, ACTION: 4, PASS: 5, SCAN: 6, MATCH_REPORT: 7 });
@@ -243,13 +244,17 @@ export class NavalBattle {
     return true;
   }
 
+  engagementPriority(target) {
+    return target.type === TYPE.JET ? 0 : 1;
+  }
+
   engageTarget(unit) {
     if (unit?.type !== TYPE.JET || unit.motion || unit.engaged || unit.intercepting) return undefined;
-    const preference = target => target.type === TYPE.JET ? 0 : 1;
     const candidates = this.slots.filter(target => target && target.side !== unit.side
       && !isNaval(target.type) && target.sector === unit.sector
       && !target.motion && !target.engaged && !target.intercepting && this.visibleTo(target, unit.side));
-    candidates.sort((a, b) => preference(a) - preference(b) || distance(unit, a) - distance(unit, b));
+    candidates.sort((a, b) => this.engagementPriority(a) - this.engagementPriority(b)
+      || distance(unit, a) - distance(unit, b));
     return candidates[0];
   }
 
@@ -1176,12 +1181,30 @@ export class NavalBomberTurns extends NavalCombatTurns {
     super.reset(mode);
     this.bomberHQStrike = null;
     this.lastSimHQOrder = null;
+    this.completedTurns = [0, 0];
     // DEFEND begins with the regular SIM telegraph and chain, not a synthetic
     // player order.  ATTACK remains player-first through NavalTurns.reset().
     if (mode !== 0) return;
     this.phase = PHASE.SIM_REPORT;
     this.simPlan = this.planOpponent();
     this.deadline = this.clock() + SIM_REPORT_MS;
+  }
+
+  engagementPriority(target) {
+    return target.type === TYPE.BOMBER ? 2 : super.engagementPriority(target);
+  }
+
+  tickTurn(now) {
+    const phase = this.phase;
+    super.tickTurn(now);
+    if (phase === this.phase || this.result !== RESULT.PLAYING) return;
+    if (phase !== PHASE.PLAYER_CHAIN && phase !== PHASE.SIM_CHAIN) return;
+
+    const side = phase === PHASE.PLAYER_CHAIN ? PLAYER : OPPONENT;
+    this.completedTurns[side]++;
+    if (this.completedTurns[side] % JET_REFILL_TURNS === 0) {
+      this.jetReserve[side] = Math.min(JET_RESERVE, this.jetReserve[side] + 1);
+    }
   }
 
   visibleTo(unit, viewer) {

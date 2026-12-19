@@ -1,0 +1,51 @@
+# SCOPR NAVAL-AIR rules
+
+These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
+
+## Start and win a match
+
+- In **ATTACK**, you start with a carrier and give the first order. In
+  **DEFEND**, the SIM starts with a carrier and takes the first turn.
+- Give one accepted order per turn. `SCAN` counts as an order. Display and
+  help commands such as `MAP`, `HELP` and `UNITS` leave the turn available.
+- The first side to score three HQ hits wins with the default settings.
+  Submarine missiles and bomber HQ strikes count toward the same total.
+
+## Sectors and fleets
+
+- Each side reads the map from its own perspective. **S1** is home, **S2**
+  is the middle and **S3** is the enemy's home.
+- `ADVANCE` and `FALLBACK` move a unit one sector. Falling back from your
+  own S1 recalls it and frees its slot. A recalled JET or DRONE returns to
+  its reserve.
+- Each side can field up to four aircraft and two naval units at once.
+  Each side starts with six reserve JETs and six reserve DRONEs.
+
+## JET reserves and air combat
+
+- At the end of every fifth turn it takes, each side gets one JET back in
+  reserve, up to six reserve JETs. The player and SIM count their turns
+  separately.
+- A healthy carrier can launch JETs in S1 or S2. A JET can advance one
+  sector beyond the sector it launched from.
+- `ENGAGE` chooses among visible, available aircraft in the JET's sector.
+  Its priority is **JET, then DRONE, then BOMBER**. When several targets
+  have the same priority, it chooses the closest.
+- A drone goes down on the first hit. A bomber is damaged on its first hit
+  and lost on its second. A damaged bomber can still make an HQ strike
+  with its bomb load.
+
+## Detection and HQ attacks
+
+- A DRONE can reveal a hostile SUB in the same sector. `SCAN` searches your
+  home sector for enemy SUBs. Launching an HQ missile reveals the SUB.
+- A loaded SUB can launch an HQ missile from S2 or S3. Drones can intercept
+  along the route. A missile launched from S3 by a hidden SUB bypasses
+  drone interception. A SUB can also torpedo a carrier in the same sector.
+- A loaded BOMBER can strike HQ from S3. A healthy BOMBER can attack a
+  visible SUB in its own sector. Returning to S1 repairs or reloads units
+  that support it.
+
+For screen layouts, controls and BASIC commands, see the
+[English player guide](scopr-player-guide-en.pdf) or
+[Finnish player guide](scopr-player-guide-fi.pdf).

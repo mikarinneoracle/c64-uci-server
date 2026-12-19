@@ -86,3 +86,29 @@ BASIC client on the C64 -> Python TCP server -> Node.js command handler -> game 
 
 The engine still runs in Node.js when browser pairing is disabled, so the LAN
 server needs both Python and Node.js.
+
+## Contributing
+
+Bug fixes, SIM tactics, BASIC improvements and documentation updates are welcome.
+
+1. Fork [`mikarinneoracle/c64-uci-server`](https://github.com/mikarinneoracle/c64-uci-server) on GitHub.
+2. Clone your fork and create a branch. Replace `YOUR-USERNAME` with your GitHub username.
+
+   ```sh
+   git clone https://github.com/YOUR-USERNAME/c64-uci-server.git
+   cd c64-uci-server
+   git switch -c my-scopr-change
+   ```
+
+3. Make and test your change locally. For gameplay changes, try the relevant
+   commands in a LAN game using the setup above. For BASIC changes, rebuild
+   the disk image and try it on a C64 Ultimate if you have one available.
+4. Commit the changed source or documentation files and push your branch to your fork.
+
+   ```sh
+   git push -u origin my-scopr-change
+   ```
+
+5. Open a pull request from your fork's branch into
+   `mikarinneoracle/c64-uci-server:main`. Describe what changed and how you
+   tested it. If you fixed a bug, include the commands or steps that reproduce it.

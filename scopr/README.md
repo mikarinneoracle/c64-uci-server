@@ -10,7 +10,7 @@ from [SCOPR NAVAL-AIR on itch.io](https://ninja1970fin.itch.io/scopr-naval-air).
 ![SCOPR NAVAL-AIR community source release cover](assets/scopr-naval-air-cover.png)
 
 The player guides cover both the BASIC V2 client and the separate graphical
-edition. The current graphical build goes by `scopr.prg`.
+edition, `scopr.prg`, which also includes [colour Checkers](#play-checkers).
 
 - [Player's guide (English)](docs/scopr-player-guide-en.pdf)
 - [Pelaajan opas (suomi)](docs/scopr-player-guide-fi.pdf)
@@ -26,6 +26,16 @@ edition. The current graphical build goes by `scopr.prg`.
 
 `RUN` starts an ATTACK game. Enter `NEW DEFEND` at `CMD?` to start as the
 defender. `HELP` lists the commands and shows the build UUID.
+
+## Play Checkers
+
+Load the graphical `scopr.prg` on your C64 Ultimate with UCI enabled. Choose
+**3 CHECKERS** in the main menu, then select **EASY**, **MEDIUM** or **HARD**.
+You play red and SCOPR plays white. Press **F1** for the assist menu and
+**HINT** to highlight a suggested move.
+
+The rules and controls are on page 9 of the [English player guide](docs/scopr-player-guide-en.pdf)
+and the [Finnish player guide](docs/scopr-player-guide-fi.pdf).
 
 ## Self-host on a trusted LAN
 

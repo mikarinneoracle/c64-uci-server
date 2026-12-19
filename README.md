@@ -6,6 +6,11 @@ Download the ready-to-run disk image (`c64-uci-demo.d64`) and the standalone lib
 
 ![C64 BASIC demo sending messages and receiving timestamped replies](demo.png)
 
+## SCOPR NAVAL-AIR
+
+[Explore the SCOPR community source release](scopr/) for the C64 Ultimate.
+It includes the BASIC V2 client, the server and game engine, and the player guides.
+
 ## Quick start
 
 1. On the Ultimate, enable the Ultimate Command Interface and connect the machine to the network. Download `c64-uci-demo.d64` from itch.io and mount it in drive 8.

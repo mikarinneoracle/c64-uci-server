@@ -4,6 +4,9 @@ SCOPR is a turn-based naval strategy game for the Commodore 64 Ultimate.
 This example contains the BASIC client, a Python TCP server and the shared
 Node.js game engine.
 
+Download the graphical PRG, the BASIC disk image and the PDF player guides
+from [SCOPR NAVAL-AIR on itch.io](https://ninja1970fin.itch.io/scopr-naval-air).
+
 ![SCOPR NAVAL-AIR community source release cover](assets/scopr-naval-air-cover.png)
 
 The player guides cover both the BASIC V2 client and the separate graphical

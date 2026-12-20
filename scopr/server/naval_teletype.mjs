@@ -255,9 +255,6 @@ export class NavalTeletype {
     if (battle.result !== RESULT.PLAYING) {
       lines.push(...matchReport(battle));
       if (announceEnd) lines.push(MATCH_COMPLETE);
-    } else {
-      const advice = adviceText(battle);
-      if (advice) lines.push(`ADV: ${advice}`);
     }
     return lines;
   }

@@ -41,6 +41,28 @@ The library occupies `$C000–$CFFF`. Set the host and port before connecting.
 | `51718`, `52224` / `$CA06`, `$CC00` | Reply length and start of the receive buffer |
 | `51712` / `$CA00` | 0 = success, 1 = no complete reply, 128 = bad CRC, 129 = networking error |
 
+## Hangman and Mastermind
+
+The BASIC V2 sources are [Hangman](examples/hangman.bas) and
+[Mastermind](examples/mastermind.bas). Both clients work as-is with the public
+test server at `129.146.30.108:19832`, which runs the version in
+[game_server.py](examples/game_server.py). Enable UCI, put the BASIC program
+and the library on the same disk (the clients load it as `NET-LIB.PRG` from
+drive 8), run the program, and enter `NEW` to start a game.
+
+### Run on your LAN
+
+1. On a computer on the same LAN as your C64, run the game server with Python 3:
+
+   ```sh
+   python3 examples/game_server.py --host 0.0.0.0
+   ```
+
+2. In each BASIC client you want to run locally, change `h$` on line 200 to
+   the computer's LAN IP address. Keep `pt=19832`, or set it to the same port
+   you pass to the server with `--port`. Allow that TCP port through the
+   computer's firewall if needed.
+
 ## Bonus Challenge: Build Your Own BASIC Game Client
 
 The games update for the public test server (`129.146.30.108:19832`) adds two stateful mini-games so you can practice writing your own BASIC V2 game client on top of `net-lib.prg`.

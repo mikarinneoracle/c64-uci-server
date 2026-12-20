@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
-"""C64 NET HAL reference server. Wire format: length, payload, CRC-8/SMBUS."""
+"""SCOPR BASIC V2 server. Wire format: length, payload, CRC-8/SMBUS."""
 
 import argparse
 from collections import deque
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from hashlib import sha256
 from hmac import compare_digest
 import logging
 import os
 import re
-from random import SystemRandom
 from logging.handlers import RotatingFileHandler
 from secrets import token_hex
 import selectors
@@ -33,25 +31,8 @@ CLEANUP_SECONDS = 30
 MAX_LOG_BYTES = 1024 * 1024
 SESSION_TTL_SECONDS = 30 * 60
 MAX_SESSIONS = 1024
-SESSION_ID = re.compile(r'[A-Z0-9_-]{1,32}')
 SCOPR_ID = re.compile(r'[0-9A-F]{6}')
 SCOPR_TOKEN = re.compile(r'[0-9A-F]{32}')
-GUESSES = {
-    'HANGMAN': re.compile(r'[A-Z]'),
-    'MASTERMIND': re.compile(r'[0-9]{4}'),
-}
-WORDS = tuple("""
-ANCHOR APPLE ARCADE AUTUMN BALLOON BANANA BEACH BEARDED BICYCLE BOTTLE BRIDGE
-BUTTON CACTUS CAMERA CANDLE CARPET CASTLE CHEESE CHERRY CIRCLE CLOUD COOKIE
-COPPER CORNER DESERT DRAGON EAGLE ENGINE FEATHER FIELD FLOWER FOREST FOSSIL
-GARDEN GARLIC GUITAR HAMMER HARBOR HELMET HONEY ISLAND JACKET JUNGLE KETTLE
-LADDER LEMON LIBRARY LIZARD MARKET MEADOW MIRROR MONKEY MOUNTAIN
-NEEDLE OCEAN OLIVE ORANGE ORCHARD OTTER PAINT PANDA PEACH PENCIL PEPPER PLANET
-POCKET POTATO PUZZLE RABBIT RAINBOW RIVER ROCKET SADDLE SAILOR SHADOW SHELL
-SILVER SPIDER SPRING STATION STONE SUMMER THUNDER TICKET TIGER TOMATO TUNNEL
-TURTLE VALLEY VIOLET WINDOW WINTER WOODEN YELLOW ZEBRA
-""".split())
-RANDOM = SystemRandom()
 logger = logging.getLogger(__name__)
 
 
@@ -76,48 +57,6 @@ def sanitise(payload):
     return ' '.join(printable.decode('ascii').split()) or 'HELLO FROM C64'
 
 
-@dataclass
-class Session:
-    secret: str
-    tries: int
-    touched: float
-    guessed: set = field(default_factory=set)
-    finished: bool = False
-
-    def hangman(self, letter):
-        if letter not in self.guessed:
-            self.guessed.add(letter)
-            if letter not in self.secret:
-                self.tries -= 1
-        revealed = ''.join(char if char in self.guessed else '_' for char in self.secret)
-        if revealed == self.secret:
-            self.finished = True
-            return f'{self.secret}:WIN'
-        if self.tries == 0:
-            self.finished = True
-            return f'{self.secret}:LOSE'
-        return f'{revealed}:{self.tries}'
-
-    def mastermind(self, guess):
-        marks = ['+' if digit == target else '*' for digit, target in zip(guess, self.secret)]
-        if marks == ['+'] * 4:
-            self.finished = True
-            return '++++:WIN'
-
-        # Exact matches consume their positions first. An unmatched secret
-        # digit can then mark at most one other occurrence in the guess.
-        remaining = {digit for digit, mark in zip(self.secret, marks) if mark != '+'}
-        for index, digit in enumerate(guess):
-            if marks[index] != '+' and digit in remaining:
-                marks[index] = '-'
-                remaining.remove(digit)
-        self.tries -= 1
-        if self.tries == 0:
-            self.finished = True
-            return f'{self.secret}:LOSE'
-        return f'{"".join(marks)}:{self.tries}'
-
-
 class GameSessions:
     def __init__(self, pairing_required=False):
         self.sessions = {}
@@ -127,11 +66,10 @@ class GameSessions:
 
     def prune(self, now):
         expired_scopr = []
-        for key, session in list(self.sessions.items()):
+        for sid, session in list(self.sessions.items()):
             if session.touched + SESSION_TTL_SECONDS <= now:
-                del self.sessions[key]
-                if key[1] == 'SCOPR':
-                    expired_scopr.append(key[0])
+                del self.sessions[sid]
+                expired_scopr.append(sid)
         if expired_scopr:
             self.scopr_request(op='prune', sids=expired_scopr)
 
@@ -144,38 +82,14 @@ class GameSessions:
         except (OSError, ValueError) as error:
             logger.warning('SCOPR engine error: %s', error)
             self.scopr_worker.close()
-            for key in list(self.sessions):
-                if key[1] == 'SCOPR':
-                    del self.sessions[key]
+            self.sessions.clear()
             return None
 
     def new_id(self):
         while True:
             session_id = token_hex(3).upper()
-            if all((session_id, game) not in self.sessions for game in (*GUESSES, 'SCOPR')):
+            if session_id not in self.sessions:
                 return session_id
-
-    def start(self, game, now, session_id=None):
-        key = (session_id, game)
-        if key not in self.sessions and len(self.sessions) >= MAX_SESSIONS:
-            self.prune(now)
-            if len(self.sessions) >= MAX_SESSIONS:
-                return f'{session_id}:{game}:NEW:ERR:FULL' if session_id else 'ERR:FULL'
-
-        if session_id is None:
-            session_id = self.new_id()
-            key = (session_id, game)
-
-        if game == 'HANGMAN':
-            secret = RANDOM.choice(WORDS)
-            tries = 6
-            mask = '_' * len(secret)
-        else:
-            secret = ''.join(RANDOM.sample('0123456789', 4))
-            tries = 10
-            mask = '****'
-        self.sessions[key] = Session(secret, tries, now)
-        return f'{session_id}:{game}:NEW:{mask}:{tries}'
 
     def start_scopr(self, arguments, now, sid=None, token_digest=None):
         prefix = f'{sid}:SCOPR:' if sid else ''
@@ -192,17 +106,16 @@ class GameSessions:
         if not lines:
             return f'{prefix}ERR:ENGINE'
         session = ScoprSession(now, deque(lines), token_digest)
-        self.sessions[sid, 'SCOPR'] = session
+        self.sessions[sid] = session
         return session.next_line(sid)
 
     def reply_scopr(self, sid, command, arguments, now, token_digest=None):
         prefix = f'{sid}:SCOPR:'
         if not SCOPR_ID.fullmatch(sid):
             return 'ERR:FORMAT'
-        key = (sid, 'SCOPR')
-        session = self.sessions.get(key)
+        session = self.sessions.get(sid)
         if session is not None and session.touched + SESSION_TTL_SECONDS <= now:
-            del self.sessions[key]
+            del self.sessions[sid]
             self.scopr_request(op='drop', sid=sid)
             session = None
         if session is None:
@@ -221,7 +134,7 @@ class GameSessions:
 
         session.touched = now
         if command == 'QUIT':
-            del self.sessions[key]
+            del self.sessions[sid]
             self.scopr_request(op='drop', sid=sid)
             return f'{prefix}END:SESSION CLOSED'
         if command == 'NEXT':
@@ -274,35 +187,7 @@ class GameSessions:
             if self.pairing_required:
                 return 'ERR:PAIR'
             return self.reply_scopr(parts[0], parts[2], parts[3:], now)
-        if len(parts) == 2 and parts[1] == 'NEW':
-            game = parts[0]
-            return self.start(game, now) if game in GUESSES else 'ERR:GAME'
-        if len(parts) != 3 or not SESSION_ID.fullmatch(parts[0]):
-            return 'ERR:FORMAT'
-
-        session_id, game, move = parts
-        guess_pattern = GUESSES.get(game)
-        if guess_pattern is None:
-            return 'ERR:GAME'
-        if move == 'NEW':
-            return self.start(game, now, session_id)
-        if not guess_pattern.fullmatch(move):
-            return 'ERR:INPUT'
-
-        prefix = ':'.join(parts)
-        key = (session_id, game)
-        session = self.sessions.get(key)
-        if session is not None and session.touched + SESSION_TTL_SECONDS <= now:
-            del self.sessions[key]
-            session = None
-        if session is None:
-            return f'{prefix}:ERR:MISSING'
-        if session.finished:
-            return f'{prefix}:ERR:ENDED'
-
-        session.touched = now
-        result = session.hangman(move) if game == 'HANGMAN' else session.mastermind(move)
-        return f'{prefix}:{result}'
+        return 'ERR:GAME'
 
 
 class RateLimiter:
@@ -411,9 +296,6 @@ class EchoServer:
             logger.warning('Request #%d error=%s', self.hit_counter, text.rsplit(':', 1)[-1])
         elif 'SCOPR' in message.upper().split(':'):
             logger.info('Reply #%d game=SCOPR', self.hit_counter)
-        elif ':' in message:
-            _, game, move, _ = text.split(':', 3)
-            logger.info('Reply #%d game=%s input=%s', self.hit_counter, game, move)
         else:
             logger.info('Reply #%d message=%s', self.hit_counter, message)
 

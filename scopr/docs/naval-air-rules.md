@@ -44,9 +44,10 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 - A DRONE can reveal a hostile SUB in the same sector. `SCAN` searches your
   home sector for enemy SUBs. Launching an HQ missile reveals the SUB.
-- If the SIM has no active DRONE, it can deploy a replacement to guard its
-  home sector when it has a free air slot and a drone in reserve. It can
-  keep the drone home while enemy JETs contest S2.
+- When defending, the SIM aims to keep a DRONE with an unused intercept
+  at home (S3 on the player's map). It can deploy a replacement or recall
+  its S2 patrol if it cannot deploy one. A spare DRONE can patrol S2 when
+  clear. When attacking, the SIM can send its only DRONE on patrol.
 - A loaded SUB can launch an HQ missile from S2 or S3. Drones can intercept
   along the route. A missile launched from S3 by a hidden SUB bypasses
   drone interception. A SUB can also torpedo a carrier in the same sector.

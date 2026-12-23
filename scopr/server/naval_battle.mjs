@@ -612,13 +612,20 @@ export class NavalTurns extends NavalBattle {
     return false;
   }
 
+  keepOpponentHomeDrone() {
+    return false;
+  }
+
   planOpponent() {
     const home = homeSector(OPPONENT);
     const forces = this.slots.filter(unit => unit?.side === OPPONENT);
     const jets = forces.filter(unit => unit.type === TYPE.JET);
     const carriers = forces.filter(unit => unit.type === TYPE.CARRIER);
     const carrier = carriers.find(unit => this.canLaunchJet(unit)) ?? carriers[0];
-    const scout = forces.find(unit => unit.type === TYPE.DRONE && !unit.interceptSpent);
+    const drones = forces.filter(unit => unit.type === TYPE.DRONE && !unit.interceptSpent);
+    const homeDrones = drones.filter(unit => unit.sector === home);
+    const keepHomeDrone = this.keepOpponentHomeDrone();
+    const scout = keepHomeDrone ? homeDrones[1] : drones[0];
     const sub = forces.find(unit => unit.type === TYPE.SUB);
     const visibleAircraft = this.slots.some(unit => unit?.side === PLAYER && !isNaval(unit.type)
       && this.visibleTo(unit, OPPONENT));
@@ -634,11 +641,14 @@ export class NavalTurns extends NavalBattle {
         return order(type, jet, ACTION.ENGAGE, target.sector);
       }
     }
-    // A drone can guard home while fighters clear S2 for patrol.
     const middleBlocked = this.opponentPatrolBlocked(MIDDLE);
-    if (!scout && roomForAir && !this.opponentPatrolBlocked(home)
-      && this.canDeployOpponentDrone()) {
-      return deploy(REPORT.DEPLOY_DRONE, TYPE.DRONE);
+    const needsDrone = keepHomeDrone ? !homeDrones.length : !scout;
+    if (needsDrone && !this.opponentPatrolBlocked(home)) {
+      if (roomForAir && this.canDeployOpponentDrone()) return deploy(REPORT.DEPLOY_DRONE, TYPE.DRONE);
+      if (keepHomeDrone) {
+        const patrol = drones.find(unit => unit.sector === MIDDLE);
+        if (patrol) return order(REPORT.FALLBACK, patrol, ACTION.FALLBACK, home);
+      }
     }
     if (!carrier && roomForSea) return deploy(REPORT.DEPLOY_UNIT, TYPE.CARRIER);
     if (!jets.length && this.canLaunchJet(carrier) && roomForAir && visibleAircraft) {
@@ -1316,6 +1326,10 @@ export class NavalBomberTurns extends NavalCombatTurns {
   opponentPatrolBlocked(sector) {
     return this.slots.some(unit => unit?.side === PLAYER && unit.type === TYPE.JET
       && unit.sector === sector && this.visibleTo(unit, OPPONENT));
+  }
+
+  keepOpponentHomeDrone() {
+    return this.mode === 1;
   }
 
   planSubDefense() {

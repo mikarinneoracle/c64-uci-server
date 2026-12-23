@@ -1201,7 +1201,7 @@ export class NavalBomberTurns extends NavalCombatTurns {
 
   onEngagementResolved(initiator, target, winner) {
     if (this.phase === PHASE.PLAYER_CHAIN && initiator.side === PLAYER && winner === PLAYER
-      && this.slots[target.slot] !== target) {
+      && target.type === TYPE.JET) {
       this.playerRetainsTurn = true;
     }
   }

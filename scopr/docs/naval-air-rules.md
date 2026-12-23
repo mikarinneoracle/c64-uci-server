@@ -6,8 +6,12 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 - In **ATTACK**, you start with a carrier and give the first order. In
   **DEFEND**, the SIM starts with a carrier and takes the first turn.
-- Give one accepted order per turn. `SCAN` counts as an order. Display and
-  help commands such as `MAP`, `HELP` and `UNITS` leave the turn available.
+- An accepted order normally ends your turn after the radar sweep. If your
+  JET initiates `ENGAGE`, survives, and shoots down its target, you can give
+  another order before the SIM acts. A lost or drawn fight and a hit that
+  only damages a bomber pass the turn as usual.
+- `SCAN` counts as an order. Display and help commands such as `MAP`,
+  `HELP` and `UNITS` leave the turn available.
 - The first side to score three HQ hits wins with the default settings.
   Submarine missiles and bomber HQ strikes count toward the same total.
 
@@ -25,7 +29,8 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 - At the end of every fifth turn it takes, each side gets one JET back in
   reserve, up to six reserve JETs. The player and SIM count their turns
-  separately.
+  separately. A winning `ENGAGE` that keeps your turn does not advance
+  the refill counter.
 - A healthy carrier can launch JETs in S1 or S2. A JET can advance one
   sector beyond the sector it launched from.
 - `ENGAGE` chooses among visible, available aircraft in the JET's sector.
@@ -39,6 +44,9 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 - A DRONE can reveal a hostile SUB in the same sector. `SCAN` searches your
   home sector for enemy SUBs. Launching an HQ missile reveals the SUB.
+- If the SIM has no active DRONE, it can deploy a replacement to guard its
+  home sector when it has a free air slot and a drone in reserve. It can
+  keep the drone home while enemy JETs contest S2.
 - A loaded SUB can launch an HQ missile from S2 or S3. Drones can intercept
   along the route. A missile launched from S3 by a hidden SUB bypasses
   drone interception. A SUB can also torpedo a carrier in the same sector.

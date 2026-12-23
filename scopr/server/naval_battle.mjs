@@ -342,6 +342,8 @@ export class NavalBattle {
     else unit.west = origin.west;
   }
 
+  onEngagementResolved(_initiator, _target, _winner) {}
+
   resolveFights(now) {
     this.fights = this.fights.filter(fight => {
       if (fight.end > now) return true;
@@ -364,6 +366,7 @@ export class NavalBattle {
         }
         this.returnToPatrol(unit, formation[index], now);
       }
+      this.onEngagementResolved(initiator, target, winner);
       if (lossEvent !== EVENT.NONE) this.emit(lossEvent);
       else if (fight.flanking) this.emit(winner === PLAYER ? EVENT.FLANKING_WIN : EVENT.FLANKING_LOSS);
       else this.emit(winner === null ? EVENT.BOTH_JETS_GONE : winner === PLAYER ? EVENT.JET_WON : EVENT.JET_LOST);
@@ -576,6 +579,7 @@ export class NavalTurns extends NavalBattle {
     this.battleTime = 0;
     this.deadline = null;
     this.simPlan = null;
+    this.playerRetainsTurn = false;
   }
 
   playerAdvice() {
@@ -630,9 +634,9 @@ export class NavalTurns extends NavalBattle {
         return order(type, jet, ACTION.ENGAGE, target.sector);
       }
     }
-    // A scout can cover S2 once the fighters have cleared it.
+    // A drone can guard home while fighters clear S2 for patrol.
     const middleBlocked = this.opponentPatrolBlocked(MIDDLE);
-    if (!scout && roomForAir && !middleBlocked && !this.opponentPatrolBlocked(home)
+    if (!scout && roomForAir && !this.opponentPatrolBlocked(home)
       && this.canDeployOpponentDrone()) {
       return deploy(REPORT.DEPLOY_DRONE, TYPE.DRONE);
     }
@@ -678,6 +682,7 @@ export class NavalTurns extends NavalBattle {
   beginChain(phase, now, contacts) {
     this.phase = phase;
     this.deadline = null;
+    this.playerRetainsTurn = false;
     this.chainStart = now;
     this.chainBattleStart = this.battleTime;
     this.contacts = contacts;
@@ -705,7 +710,7 @@ export class NavalTurns extends NavalBattle {
     }
     if (this.deadline !== null) {
       if (now < this.deadline) return;
-      if (this.phase === PHASE.PLAYER_CHAIN && this.result === RESULT.PLAYING) {
+      if (this.phase === PHASE.PLAYER_CHAIN && this.result === RESULT.PLAYING && !this.playerRetainsTurn) {
         this.phase = PHASE.SIM_REPORT;
         this.simPlan = this.planOpponent();
         this.deadline = now + SIM_REPORT_MS;
@@ -1194,11 +1199,19 @@ export class NavalBomberTurns extends NavalCombatTurns {
     return target.type === TYPE.BOMBER ? 2 : super.engagementPriority(target);
   }
 
+  onEngagementResolved(initiator, target, winner) {
+    if (this.phase === PHASE.PLAYER_CHAIN && initiator.side === PLAYER && winner === PLAYER
+      && this.slots[target.slot] !== target) {
+      this.playerRetainsTurn = true;
+    }
+  }
+
   tickTurn(now) {
     const phase = this.phase;
     super.tickTurn(now);
     if (phase === this.phase || this.result !== RESULT.PLAYING) return;
     if (phase !== PHASE.PLAYER_CHAIN && phase !== PHASE.SIM_CHAIN) return;
+    if (phase === PHASE.PLAYER_CHAIN && this.playerRetainsTurn) return;
 
     const side = phase === PHASE.PLAYER_CHAIN ? PLAYER : OPPONENT;
     this.completedTurns[side]++;

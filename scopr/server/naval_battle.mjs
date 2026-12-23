@@ -1401,6 +1401,17 @@ export class NavalBomberTurns extends NavalCombatTurns {
     const ready = bombers.find(unit => this.canBombHQ(unit));
     if (ready) return { type: REPORT.BOMBER_HQ_STRIKE, sector: ready.sector, slot: ready.slot, action: ACTION.HQ_STRIKE };
 
+    // Launch from S2 while enemy jets can flank aircraft launched at home.
+    if (this.opponentPatrolBlocked(home)) {
+      const carrier = this.slots.find(unit => unit?.side === OPPONENT && unit.type === TYPE.CARRIER
+        && unit.sector === home && !unit.motion && !unit.damaged);
+      const middleSub = this.slots.some(unit => unit?.side === PLAYER && unit.type === TYPE.SUB
+        && unit.sector === MIDDLE && this.visibleTo(unit, OPPONENT));
+      if (carrier && !middleSub) {
+        return { type: REPORT.ADVANCE_CARRIER, sector: MIDDLE, slot: carrier.slot, action: ACTION.ADVANCE };
+      }
+    }
+
     const plan = super.planOpponent();
     const subReload = plan.type === REPORT.FALLBACK && this.slots[plan.slot]?.type === TYPE.SUB;
     const switchToBomber = subReload && this.lastSimHQOrder !== ACTION.HQ_STRIKE;

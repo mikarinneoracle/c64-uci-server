@@ -33,6 +33,8 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
   the refill counter.
 - A healthy carrier can launch JETs in S1 or S2. A JET can advance one
   sector beyond the sector it launched from.
+  When a player JET reaches S3, the SIM can move its home carrier to S2
+  and launch from there. A visible player SUB in S2 can block that response.
 - `ENGAGE` chooses among visible, available aircraft in the JET's sector.
   Its priority is **JET, then DRONE, then BOMBER**. When several targets
   have the same priority, it chooses the closest.

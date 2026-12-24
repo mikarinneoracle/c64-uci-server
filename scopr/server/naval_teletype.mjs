@@ -115,8 +115,10 @@ function unitId(unit) {
   return `${UNIT_LETTERS[unit.type]}${unit.lane + 1}`;
 }
 
-function markedUnitId(unit) {
-  return unitId(unit) + (unit.damaged ? '*' : '');
+function unitStatusMarks(unit) {
+  const damaged = unit.damaged ? '*' : '';
+  const spent = unit.fired || unit.hqSpent || unit.interceptSpent ? '-' : '';
+  return damaged + spent;
 }
 
 function ownUnits(battle) {
@@ -155,7 +157,7 @@ function radar(battle) {
   const own = sectors.map(sector => contacts(sector, PLAYER));
   const sim = sectors.map(sector => contacts(sector, SIM).map(unit => UNIT_LETTERS[unit.type]));
   const row = cells => cells.map(text => text.padEnd(10)).join('|');
-  const ownContacts = units => units.map(unit => markedUnitId(unit).padEnd(3)).join('');
+  const ownContacts = units => units.map(unit => (unitId(unit) + unitStatusMarks(unit)).padEnd(3).slice(0, 3)).join('');
   return [
     row(sectors.map(sector => `YOU S${sector + 1}`)),
     row(own.map(units => ownContacts(units.slice(0, 3)) || '-')),
@@ -167,16 +169,24 @@ function radar(battle) {
 
 function units(battle) {
   const lines = ownUnits(battle).map(unit => {
-    const id = markedUnitId(unit);
+    const id = unitId(unit) + unitStatusMarks(unit);
     const details = [];
-    if (unit.damaged) details.push('DAMAGED', 'REPAIR AT S1');
+    if (unit.damaged) details.push('DAMAGED', 'REPAIR S1');
     else if (unit.repairedAtHome) details.push('REPAIRED');
     if (unit.fired || unit.hqSpent) details.push('HQ SPENT');
     if (unit.type === TYPE.SUB && battle.visibleTo(unit, SIM)) details.push('EXPOSED');
     if (unit.interceptSpent) details.push('INTERCEPT SPENT');
     return [id, `S${unit.sector + 1}`, details.join(' / ') || 'READY'].join(' ');
   });
-  return lines.length ? lines : ['NO OWN UNITS ON RADAR'];
+  if (!lines.length) lines.push('NO OWN UNITS ON RADAR');
+  const simContacts = battle.slots.filter(unit => unit?.side === SIM && battle.visibleTo(unit, PLAYER));
+  const sectors = [0, 1, 2].map(sector => {
+    const marks = simContacts.filter(unit => unit.sector === sector)
+      .map(unit => UNIT_LETTERS[unit.type] + unitStatusMarks(unit));
+    return `S${sector + 1}:${marks.join(',') || '-'}`;
+  });
+  lines.push(`SIM ${sectors.join(' ')}`);
+  return lines;
 }
 
 function matchReport(battle) {

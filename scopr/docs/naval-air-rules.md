@@ -57,6 +57,17 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
   visible SUB in its own sector. Returning to S1 repairs or reloads units
   that support it.
 
+## Reading unit status
+
+- In BASIC, `*` marks damage and `-` marks a used HQ weapon or drone
+  intercept. The radar shows damage first if both apply. `U` or `UNITS`
+  shows both marks when applicable and summarizes the SIM contacts visible
+  to you by sector.
+- In the graphical PRG, select a friendly SUB to see `HQ SPENT` after it
+  fires its HQ missile and `EXPOSED` when the SIM can see it. Both labels
+  can appear together. Damaged CARRIERs and BOMBERs show `DAMAGED` when
+  selected.
+
 For screen layouts, controls and BASIC commands, see the
 [English player guide](scopr-player-guide-en.pdf) or
 [Finnish player guide](scopr-player-guide-fi.pdf).

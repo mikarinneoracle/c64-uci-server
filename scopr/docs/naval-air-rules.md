@@ -65,8 +65,9 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
   to you by sector.
 - In the graphical PRG, select a friendly SUB to see `HQ SPENT` after it
   fires its HQ missile and `EXPOSED` when the SIM can see it. Both labels
-  can appear together. Damaged CARRIERs and BOMBERs show `DAMAGED` when
-  selected.
+  can appear together. Selected BOMBERs show `DAMAGED` and `HQ SPENT`
+  independently. The HQ status clears after reloading at home. Selected
+  CARRIERs show `DAMAGED` when their flight deck is out of service.
 
 For screen layouts, controls and BASIC commands, see the
 [English player guide](scopr-player-guide-en.pdf) or

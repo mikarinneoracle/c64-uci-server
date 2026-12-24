@@ -1454,10 +1454,14 @@ export class NavalBomberTurns extends NavalCombatTurns {
     super.reply(status).copy(data);
     data[69] = this.droneReserve[PLAYER];
     data[70] = this.droneReserve[OPPONENT];
-    if (this.phase === PHASE.PLAYER && this.result === RESULT.PLAYING) {
-      for (const slot of AIR_SLOTS[PLAYER]) {
-        if (this.canBombHQ(this.slots[slot])) data[71] |= 1 << slot;
-      }
+    if (this.result !== RESULT.PLAYING) return data;
+    const canOrder = this.phase === PHASE.PLAYER;
+    for (const slot of AIR_SLOTS[PLAYER]) {
+      const bomber = this.slots[slot];
+      if (bomber?.type !== TYPE.BOMBER) continue;
+      // Low bits are immediate HQ STRIKE availability. High bits record spent loads.
+      if (canOrder && this.canBombHQ(bomber)) data[71] |= 1 << slot;
+      if (bomber.hqSpent) data[71] |= 0x10 << slot;
     }
     return data;
   }

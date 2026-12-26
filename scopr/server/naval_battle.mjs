@@ -1396,9 +1396,60 @@ export class NavalBomberTurns extends NavalCombatTurns {
     return undefined;
   }
 
+  planDefendingHome() {
+    const home = homeSector(OPPONENT);
+    const ready = this.slots.filter(unit => unit?.side === OPPONENT
+      && !unit.motion && !unit.engaged && !unit.intercepting);
+    const jets = ready.filter(unit => unit.type === TYPE.JET);
+    const roomForAir = AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot]);
+    if (!this.opponentPatrolBlocked(home)) {
+      const homeGuard = ready.some(unit => unit.type === TYPE.DRONE
+        && unit.sector === home && !unit.interceptSpent);
+      if (jets.some(jet => jet.sector === home) && !homeGuard && roomForAir && this.canDeployOpponentDrone()) {
+        return { type: REPORT.DEPLOY_DRONE, sector: home, unitType: TYPE.DRONE };
+      }
+      return undefined;
+    }
+
+    const defender = jets.find(jet => jet.sector === home && this.engageTarget(jet)?.type === TYPE.JET);
+    if (defender) return { type: REPORT.ENGAGE_AIR, sector: home, slot: defender.slot, action: ACTION.ENGAGE };
+    const returningJet = jets.find(jet => jet.sector === MIDDLE) ?? jets.find(jet => jet.sector !== home);
+    if (returningJet) {
+      return { type: REPORT.FALLBACK, sector: moveDestination(returningJet, false),
+        slot: returningJet.slot, action: ACTION.FALLBACK };
+    }
+
+    if (!roomForAir) {
+      const spentDrone = ready.find(unit => unit.type === TYPE.DRONE && unit.sector === home && unit.interceptSpent);
+      if (spentDrone) return { type: REPORT.FALLBACK, sector: home, slot: spentDrone.slot, action: ACTION.FALLBACK };
+      return undefined;
+    }
+
+    const carrier = ready.find(unit => unit.sector === MIDDLE && this.canLaunchJet(unit));
+    if (carrier) return { type: REPORT.LAUNCH_JET, sector: MIDDLE, slot: carrier.slot, action: ACTION.LAUNCH_JET };
+    const homeCarrier = ready.find(unit => unit.sector === home && this.canLaunchJet(unit));
+    if (homeCarrier) {
+      const exposedSub = this.slots.some(unit => unit?.side === PLAYER && unit.type === TYPE.SUB
+        && unit.sector === MIDDLE && this.visibleTo(unit, OPPONENT));
+      if (!exposedSub) {
+        return { type: REPORT.ADVANCE_CARRIER, sector: MIDDLE, slot: homeCarrier.slot, action: ACTION.ADVANCE };
+      }
+      return { type: REPORT.LAUNCH_JET, sector: home, slot: homeCarrier.slot, action: ACTION.LAUNCH_JET };
+    }
+
+    const seaSlots = SEA_SLOTS[OPPONENT];
+    if (this.jetReserve[OPPONENT] && !seaSlots.some(slot => this.slots[slot]?.type === TYPE.CARRIER)
+      && seaSlots.some(slot => !this.slots[slot])) {
+      return { type: REPORT.DEPLOY_UNIT, sector: home, unitType: TYPE.CARRIER };
+    }
+    return undefined;
+  }
+
   planOpponent() {
     const defense = this.planSubDefense();
-    if (defense) return defense;
+    if (defense?.action === ACTION.STRIKE) return defense;
+    const homeDefense = this.keepOpponentHomeDrone() && this.planDefendingHome();
+    if (homeDefense || defense) return homeDefense || defense;
 
     const home = homeSector(OPPONENT);
     const bombers = this.slots.filter(unit => unit?.side === OPPONENT && unit.type === TYPE.BOMBER);

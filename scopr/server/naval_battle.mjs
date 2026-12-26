@@ -1137,10 +1137,14 @@ export class NavalCombatTurns extends NavalScoreTurns {
     return status;
   }
 
+  scanPlayerSectors() {
+    this.scans[PLAYER] = homeSector(PLAYER);
+  }
+
   turnOrder(command, argument, operation) {
     if (command === COMMAND.SCAN) {
       if (argument || operation) return STATUS.INVALID;
-      this.scans[PLAYER] = homeSector(PLAYER);
+      this.scanPlayerSectors();
       return STATUS.OK;
     }
     const status = super.turnOrder(command, argument, operation);
@@ -1272,8 +1276,17 @@ export class NavalBomberTurns extends NavalCombatTurns {
     this.history?.endOrder(this, this.retainsTurn);
   }
 
+  scanPlayerSectors() {
+    for (const unit of this.slots) {
+      if (unit?.side === OPPONENT && unit.type === TYPE.SUB && unit.sector !== homeSector(OPPONENT)) {
+        unit.trackedByPlayerScan = true;
+      }
+    }
+  }
+
   visibleTo(unit, viewer) {
-    return unit.type === TYPE.BOMBER || super.visibleTo(unit, viewer);
+    return unit.type === TYPE.BOMBER || (viewer === PLAYER && unit.trackedByPlayerScan === true)
+      || super.visibleTo(unit, viewer);
   }
 
   resolveEngagementLoss(unit) {
@@ -1299,6 +1312,7 @@ export class NavalBomberTurns extends NavalCombatTurns {
     const bomberResupply = unit.type === TYPE.BOMBER && (unit.damaged || unit.hqSpent) && returningHome;
     const carrierRepair = unit.type === TYPE.CARRIER && unit.damaged && returningHome;
     super.finishMotion(unit);
+    if (returningHome && unit.type === TYPE.SUB) delete unit.trackedByPlayerScan;
     if (unit.repairedAtHome && unit.sector !== home) unit.repairedAtHome = false;
     if (carrierRepair || (bomberResupply && unit.damaged)) unit.repairedAtHome = true;
     if (bomberResupply) {

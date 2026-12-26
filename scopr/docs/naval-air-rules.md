@@ -45,8 +45,10 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 ## Detection and HQ attacks
 
-- A DRONE can reveal a hostile SUB in the same sector. `SCAN` searches your
-  home sector for enemy SUBs. Launching an HQ missile reveals the SUB.
+- A DRONE can reveal a hostile SUB in the same sector. `SCAN` (shown as
+  **SCAN S1/S2** in the PRG) tracks enemy SUBs currently in S1 or S2 until they
+  sink or return to their home sector, S3. Launching an HQ missile also reveals
+  the SUB.
 - When defending, the SIM aims to keep a DRONE with an unused intercept
   at home (S3 on the player's map). It can deploy a replacement or recall
   its S2 patrol if it cannot deploy one. A spare DRONE can patrol S2 when

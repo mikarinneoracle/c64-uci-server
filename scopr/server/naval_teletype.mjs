@@ -253,9 +253,10 @@ export class NavalTeletype {
       if (line) lines.push(line);
       if (scanned && phase === PHASE.PLAYER_CHAIN && battle.event === EVENT.RADAR_SWEEP
         && !lines.includes(EVENT_LINES[EVENT.REVEAL])) {
-        const contact = battle.slots.some(unit => unit?.type === TYPE.SUB && unit.side === SIM
-          && unit.sector === 0 && battle.visibleTo(unit, PLAYER));
-        lines.push(contact ? 'SUB CONTACT CONFIRMED IN S1' : 'NO SUB CONTACTS IN S1');
+        const sectors = [0, 1].filter(sector => battle.slots.some(unit => unit?.type === TYPE.SUB
+          && unit.side === SIM && unit.sector === sector && unit.trackedByPlayerScan));
+        lines.push(sectors.length ? `SUB CONTACT IN ${sectors.map(sector => `S${sector + 1}`).join('/')}`
+          : 'NO SUB CONTACTS IN S1/S2');
       }
     }
     return lines;
@@ -285,7 +286,7 @@ export class NavalTeletype {
       return 'INVALID ARGUMENTS - TYPE HELP';
     }
     if (verb === 'SCAN') {
-      return selector ? 'TYPE SCAN TO SWEEP S1' : this.send(COMMAND.SCAN);
+      return selector ? 'TYPE SCAN TO SWEEP S1/S2' : this.send(COMMAND.SCAN);
     }
     if (verb === 'LAUNCH') {
       const type = UNITS.get(selector);
@@ -319,7 +320,7 @@ export class NavalTeletype {
       return [reply[2] === STATUS.BUSY ? 'UNITS BUSY OR NO FREE SLOT' : 'ORDER DENIED - SEE UNITS OR HELP'];
     }
     const scanned = verb === 'SCAN';
-    const opening = scanned ? 'YOU: SCAN S1'
+    const opening = scanned ? 'YOU: SCAN S1/S2'
       : previousEvent === reply[6] ? 'ORDER ACCEPTED' : EVENT_LINES[reply[5]];
     const engagedDrone = previousEvent !== reply[6] && reply[5] === EVENT.ENGAGING_DRONE
       ? this.battle.fights.at(-1)?.participants[1] : undefined;

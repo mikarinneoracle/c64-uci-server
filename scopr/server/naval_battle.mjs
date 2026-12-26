@@ -4,6 +4,7 @@ import { performance } from 'node:perf_hooks';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
+import { createNavalMatchArchive, matchState, NavalMatchHistory } from './naval_match_archive.mjs';
 import {
   createBasicPairingSocket, createPairingVerifier, loadNavalPairingConfig, NavalPairing, pairingCRC, pairingFrame,
   PAIR_COMMAND, PAIR_MAGIC, PAIR_OVERHEAD_BYTES, PAIR_STATUS, PAIR_TOKEN_BYTES, PAIR_VERSION,
@@ -44,6 +45,11 @@ export const EVENT = Object.freeze({
   BOMBER_DAMAGED: 23, BOMBER_HQ_APPROACH: 24, BOMBER_RELOADED: 25, BOMBER_HQ_IMPACT: 26,
   BOMBER_DOWN: 27, MISSILE_INTERCEPTED_DRONE_LOST: 28, CARRIER_REPAIRED: 29,
 });
+const codeNames = codes => Object.fromEntries(Object.entries(codes).map(([name, code]) => [code, name]));
+const EVENT_NAMES = codeNames(EVENT);
+const COMMAND_NAMES = codeNames(COMMAND);
+const ACTION_NAMES = codeNames(ACTION);
+const RESULT_NAMES = codeNames(RESULT);
 const PLAYER_ENGAGEMENT_EVENTS = [EVENT.ENGAGING_JET, EVENT.ENGAGING_BOMBER, EVENT.ENGAGING_DRONE];
 export const PHASE = Object.freeze({ PLAYER: 0, PLAYER_CHAIN: 1, SIM_REPORT: 2, SIM_CHAIN: 3 });
 export const REPORT = Object.freeze({
@@ -51,6 +57,7 @@ export const REPORT = Object.freeze({
   ADVANCE_CARRIER: 7, DEPLOY_UNIT: 8, LAUNCH_SUB: 9, FIRE_MISSILE: 10, DEPLOY_DRONE: 11, FALLBACK: 12,
   FIRE_TORPEDO: 13, SCAN: 14, BOMBER_STRIKE: 15, BOMBER_HQ_STRIKE: 16,
 });
+const REPORT_NAMES = codeNames(REPORT);
 export const ADVICE = Object.freeze({
   DEFAULT: 1, SUB_EXPOSED: 2, BOMBER_UNESCORTED: 3, USE_ENGAGE: 4, JET_INTERCEPT: 5,
   DRONE_INTERCEPT: 5, SUB_ADVANCE: 6, SUB_FIRE: 7, CARRIER_LAUNCH: 8, SUB_SUSPECTED: 9, BOMBER_HQ: 10,
@@ -1189,6 +1196,12 @@ export class NavalCombatTurns extends NavalScoreTurns {
 export class NavalBomberTurns extends NavalCombatTurns {
   get version() { return BOMBER_VERSION; }
 
+  constructor({ archive, client = 'PRG', ...options } = {}) {
+    super(options);
+    this.archive = archive;
+    this.archiveClient = client;
+  }
+
   // Role assignment is a v6 rule.  Older protocol versions retain NavalBattle's
   // player-side seed regardless of their START mode argument.
   startingCarrierSide(mode) {
@@ -1200,6 +1213,9 @@ export class NavalBomberTurns extends NavalCombatTurns {
     this.bomberHQStrike = null;
     this.lastSimHQOrder = null;
     this.completedTurns = [0, 0];
+    this.history = mode === null || !this.archive ? undefined : new NavalMatchHistory(
+      this.archive, this.archiveClient, mode === 0 ? 'DEFEND' : 'ATTACK', this.version, this.winLimit,
+    );
     // DEFEND begins with the regular SIM telegraph and chain, not a synthetic
     // player order.  ATTACK remains player-first through NavalTurns.reset().
     if (mode !== 0) return;
@@ -1220,18 +1236,40 @@ export class NavalBomberTurns extends NavalCombatTurns {
     }
   }
 
+  emit(event) {
+    super.emit(event);
+    this.history?.event(EVENT_NAMES[event], this.battleTime);
+  }
+
+  turnOrder(command, argument, operation, now) {
+    if (!this.history) return super.turnOrder(command, argument, operation, now);
+    return this.history.order({
+      side: 'PLAYER',
+      command: COMMAND_NAMES[command],
+      action: command === COMMAND.ACTION ? ACTION_NAMES[operation] : undefined,
+      slot: command === COMMAND.ACTION ? argument : undefined,
+      unitType: command === COMMAND.LAUNCH ? argument : undefined,
+      before: matchState(this),
+    }, () => super.turnOrder(command, argument, operation, now));
+  }
+
   tickTurn(now) {
     const phase = this.phase;
     super.tickTurn(now);
-    if (phase === this.phase || this.result !== RESULT.PLAYING) return;
-    if (phase !== PHASE.PLAYER_CHAIN && phase !== PHASE.SIM_CHAIN) return;
-    if (this.retainsTurn) return;
-
-    const side = phase === PHASE.PLAYER_CHAIN ? PLAYER : OPPONENT;
-    this.completedTurns[side]++;
-    if (this.completedTurns[side] % JET_REFILL_TURNS === 0) {
-      this.jetReserve[side] = Math.min(JET_RESERVE, this.jetReserve[side] + 1);
+    if (this.result !== RESULT.PLAYING) {
+      this.history?.endOrder(this, false);
+      this.history?.finish(this, RESULT_NAMES[this.result]);
+      return;
     }
+    if (phase === this.phase || (phase !== PHASE.PLAYER_CHAIN && phase !== PHASE.SIM_CHAIN)) return;
+    if (!this.retainsTurn) {
+      const side = phase === PHASE.PLAYER_CHAIN ? PLAYER : OPPONENT;
+      this.completedTurns[side]++;
+      if (this.completedTurns[side] % JET_REFILL_TURNS === 0) {
+        this.jetReserve[side] = Math.min(JET_RESERVE, this.jetReserve[side] + 1);
+      }
+    }
+    this.history?.endOrder(this, this.retainsTurn);
   }
 
   visibleTo(unit, viewer) {
@@ -1446,6 +1484,11 @@ export class NavalBomberTurns extends NavalCombatTurns {
   }
 
   planOpponent() {
+    if (this.history) this.history.simDecision = matchState(this);
+    return this.chooseOpponentPlan();
+  }
+
+  chooseOpponentPlan() {
     const defense = this.planSubDefense();
     if (defense?.action === ACTION.STRIKE) return defense;
     const homeDefense = this.keepOpponentHomeDrone() && this.planDefendingHome();
@@ -1489,7 +1532,15 @@ export class NavalBomberTurns extends NavalCombatTurns {
   }
 
   applyOpponentPlan(plan) {
-    const status = super.applyOpponentPlan(plan);
+    const status = this.history ? this.history.order({
+      side: 'SIM',
+      report: REPORT_NAMES[plan.type],
+      action: ACTION_NAMES[plan.action],
+      slot: plan.slot,
+      unitType: plan.unitType,
+      sector: plan.sector + 1,
+      before: this.history.simDecision ?? matchState(this),
+    }, () => super.applyOpponentPlan(plan), true) : super.applyOpponentPlan(plan);
     if (status === STATUS.OK && (plan.action === ACTION.MISSILE || plan.action === ACTION.HQ_STRIKE)) {
       this.lastSimHQOrder = plan.action;
     }
@@ -1556,7 +1607,7 @@ export async function loadNavalWinLimit(env = process.env, warn = console.warn) 
 
 export function createNavalBattleServer({ maxClients = 8, idleMs = 300_000, frameMs = 5000,
   winLimit = DEFAULT_WIN_LIMIT, pairing, pairingRequired = false, preauthMs = 3000,
-  maxPendingSockets = 32, reportMs = 120_000, privateVerifier } = {}) {
+  maxPendingSockets = 32, reportMs = 120_000, privateVerifier, archive } = {}) {
   if (!validWinLimit(winLimit)) throw new RangeError('NAVAL-AIR win limit must be an integer from 1 to 9');
   if (pairingRequired && !pairing) throw new Error('NAVAL-AIR pairing required without a verifier');
   let activeClients = 0;
@@ -1566,7 +1617,7 @@ export function createNavalBattleServer({ maxClients = 8, idleMs = 300_000, fram
   const verifierSockets = new Set();
 
   function legacyBattle(version) {
-    if (version === BOMBER_VERSION) return new NavalBomberTurns({ winLimit });
+    if (version === BOMBER_VERSION) return new NavalBomberTurns({ winLimit, archive });
     if (version === COMBAT_VERSION) return new NavalCombatTurns({ winLimit });
     if (version === SCORE_VERSION) return new NavalScoreTurns({ winLimit });
     return version === TURN_VERSION ? new NavalTurns() : new NavalBattle();
@@ -1660,7 +1711,7 @@ export function createNavalBattleServer({ maxClients = 8, idleMs = 300_000, fram
         const ticket = pairing.matchTicket(supplied, address);
         if (ticket === undefined) return fail(command, PAIR_STATUS.MISSING);
         if (activeClients >= maxClients) return fail(command, PAIR_STATUS.BUSY);
-        battle = new NavalBomberTurns({ winLimit });
+        battle = new NavalBomberTurns({ winLimit, archive });
         const reply = battle.answer(frame);
         pairing.consume(ticket);
         token = Buffer.from(supplied);
@@ -1770,6 +1821,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       verifier.listen(config.port, config.host, () => console.log('NAVAL-AIR VERIFY READY', config.host, config.port));
     }
   }
-  const server = createNavalBattleServer({ winLimit, pairing, pairingRequired: config?.required, privateVerifier });
+  const server = createNavalBattleServer({
+    winLimit, pairing, pairingRequired: config?.required, privateVerifier, archive: createNavalMatchArchive(),
+  });
   server.listen(port, host, () => console.log('NAVAL-AIR BATTLE READY', host, port, `missile_hits_to_win=${winLimit}`));
 }

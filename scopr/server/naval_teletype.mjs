@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
+import { createNavalMatchArchive } from './naval_match_archive.mjs';
 import {
   ACTION, ADVICE, BOMBER_VERSION, COMMAND, DEFAULT_WIN_LIMIT, EVENT, HQ_METHOD, MAGIC,
   NavalBomberTurns, PHASE, REPORT, RESULT, STATUS, TYPE,
@@ -220,9 +221,11 @@ function interfaceCommand(command) {
 }
 
 export class NavalTeletype {
-  constructor() {
+  constructor({ archive } = {}) {
     this.now = 0;
-    this.battle = new NavalBomberTurns({ clock: () => this.now, winLimit: DEFAULT_WIN_LIMIT });
+    this.battle = new NavalBomberTurns({
+      clock: () => this.now, winLimit: DEFAULT_WIN_LIMIT, archive, client: 'BASIC',
+    });
   }
 
   send(command, argument = 0, operation = 0) {
@@ -325,7 +328,7 @@ export class NavalTeletype {
   }
 }
 
-export function createWorker() {
+export function createWorker({ archive } = {}) {
   const sessions = new Map();
   return ({ op, sid, mode, command, sids }) => {
     if (op === 'prune') {
@@ -335,7 +338,7 @@ export function createWorker() {
     if (!/^[0-9A-F]{6}$/.test(sid)) return { lines: ['INVALID SESSION ID'] };
     if (op === 'start') {
       if (mode !== 'ATTACK' && mode !== 'DEFEND') return { lines: ['CHOOSE ATTACK OR DEFEND'] };
-      const session = new NavalTeletype();
+      const session = new NavalTeletype({ archive });
       const lines = session.start(mode);
       sessions.set(sid, session);
       return { lines };
@@ -352,7 +355,7 @@ export function createWorker() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const run = createWorker();
+  const run = createWorker({ archive: createNavalMatchArchive() });
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   for await (const line of input) {
     let reply;

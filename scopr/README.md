@@ -91,6 +91,11 @@ BASIC client on the C64 -> Python TCP server -> Node.js command handler -> game 
 The engine still runs in Node.js when browser pairing is disabled, so the LAN
 server needs both Python and Node.js.
 
+## Optional match archive
+
+See [completed match archive](docs/match-archive.md) for recording completed
+matches and importing them into Oracle.
+
 ## Contributing
 
 Bug fixes, SIM tactics, BASIC improvements and documentation updates are welcome.

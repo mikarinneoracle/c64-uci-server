@@ -6,10 +6,11 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 - In **ATTACK**, you start with a carrier and give the first order. In
   **DEFEND**, the SIM starts with a carrier and takes the first turn.
-- An accepted order normally ends your turn after the radar sweep. If your
-  JET initiates and wins a dogfight against another JET, you can give another
-  order before the SIM acts. Lost or drawn dogfights and engagements against
-  BOMBERs or DRONEs pass the turn as usual.
+- An accepted order normally ends the acting side's turn after the radar
+  sweep. If a JET starts and wins a dogfight against another JET, its side
+  gets another order. This applies to both the player and the SIM. Lost or
+  drawn dogfights and engagements against BOMBERs or DRONEs pass the turn
+  as usual.
 - `SCAN` counts as an order. Display and help commands such as `MAP`,
   `HELP` and `UNITS` leave the turn available.
 - The first side to score three HQ hits wins with the default settings.
@@ -29,7 +30,7 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 - At the end of every fifth turn it takes, each side gets one JET back in
   reserve, up to six reserve JETs. The player and SIM count their turns
-  separately. A dogfight win that keeps your turn does not advance
+  separately. An extra dogfight order does not advance
   the refill counter.
 - A healthy carrier can launch JETs in S1 or S2. A JET can advance one
   sector beyond the sector it launched from.

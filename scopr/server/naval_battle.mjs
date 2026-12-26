@@ -579,7 +579,7 @@ export class NavalTurns extends NavalBattle {
     this.battleTime = 0;
     this.deadline = null;
     this.simPlan = null;
-    this.playerRetainsTurn = false;
+    this.retainsTurn = false;
   }
 
   playerAdvice() {
@@ -692,7 +692,7 @@ export class NavalTurns extends NavalBattle {
   beginChain(phase, now, contacts) {
     this.phase = phase;
     this.deadline = null;
-    this.playerRetainsTurn = false;
+    this.retainsTurn = false;
     this.chainStart = now;
     this.chainBattleStart = this.battleTime;
     this.contacts = contacts;
@@ -720,7 +720,8 @@ export class NavalTurns extends NavalBattle {
     }
     if (this.deadline !== null) {
       if (now < this.deadline) return;
-      if (this.phase === PHASE.PLAYER_CHAIN && this.result === RESULT.PLAYING && !this.playerRetainsTurn) {
+      const simActsNext = this.phase === PHASE.PLAYER_CHAIN ? !this.retainsTurn : this.retainsTurn;
+      if (this.result === RESULT.PLAYING && simActsNext) {
         this.phase = PHASE.SIM_REPORT;
         this.simPlan = this.planOpponent();
         this.deadline = now + SIM_REPORT_MS;
@@ -1210,9 +1211,10 @@ export class NavalBomberTurns extends NavalCombatTurns {
   }
 
   onEngagementResolved(initiator, target, winner) {
-    if (this.phase === PHASE.PLAYER_CHAIN && initiator.side === PLAYER && winner === PLAYER
-      && target.type === TYPE.JET) {
-      this.playerRetainsTurn = true;
+    const initiatingPhase = initiator.side === PLAYER ? PHASE.PLAYER_CHAIN : PHASE.SIM_CHAIN;
+    if (this.phase === initiatingPhase && winner === initiator.side
+      && initiator.type === TYPE.JET && target.type === TYPE.JET) {
+      this.retainsTurn = true;
     }
   }
 
@@ -1221,7 +1223,7 @@ export class NavalBomberTurns extends NavalCombatTurns {
     super.tickTurn(now);
     if (phase === this.phase || this.result !== RESULT.PLAYING) return;
     if (phase !== PHASE.PLAYER_CHAIN && phase !== PHASE.SIM_CHAIN) return;
-    if (phase === PHASE.PLAYER_CHAIN && this.playerRetainsTurn) return;
+    if (this.retainsTurn) return;
 
     const side = phase === PHASE.PLAYER_CHAIN ? PLAYER : OPPONENT;
     this.completedTurns[side]++;

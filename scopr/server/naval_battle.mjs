@@ -266,13 +266,15 @@ export class NavalBattle {
     const participants = [unit, target];
     const formation = participants.map(({ x, y, west }) => ({ x, y, west }));
     const flight = ENGAGE_DURATION_MS - 400;
-    const midpoint = {
-      x: (unit.x + target.x) / 2,
-      y: (unit.y + target.y) / 2,
-    };
     const offset = unit.x <= target.x ? 3 : -3;
-    this.go(unit, midpoint.x - offset, midpoint.y, now, flight);
-    this.go(target, midpoint.x + offset, midpoint.y, now, flight);
+    if (target.type === TYPE.JET) {
+      const midpointX = (unit.x + target.x) / 2;
+      const midpointY = (unit.y + target.y) / 2;
+      this.go(unit, midpointX - offset, midpointY, now, flight);
+      this.go(target, midpointX + offset, midpointY, now, flight);
+    } else {
+      this.go(unit, target.x - offset, target.y, now, flight);
+    }
     unit.engaged = target.engaged = true;
     this.fights.push({ participants, formation, flanking, end: now + ENGAGE_DURATION_MS });
     this.emit(this.engagementEvent(unit, target));

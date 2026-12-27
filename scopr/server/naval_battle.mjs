@@ -1522,6 +1522,54 @@ export class NavalBomberTurns extends NavalCombatTurns {
     return this.chooseOpponentPlan();
   }
 
+  planBomberDefense() {
+    // The START mode is the player's role. Their ATTACK makes SIM defend.
+    if (!this.keepOpponentHomeDrone()) return undefined;
+    const bombers = this.slots.filter(unit => unit?.side === PLAYER && unit.type === TYPE.BOMBER
+      && !unit.hqSpent && this.visibleTo(unit, OPPONENT));
+    if (!bombers.length) return undefined;
+
+    const home = homeSector(OPPONENT);
+    const bomber = bombers.reduce((nearest, unit) => unit.sector > nearest.sector ? unit : nearest);
+    const ready = this.slots.filter(unit => unit?.side === OPPONENT
+      && !unit.motion && !unit.engaged && !unit.intercepting);
+    const jets = ready.filter(unit => unit.type === TYPE.JET);
+    const interceptor = jets.find(unit => this.engageTarget(unit) === bomber);
+    if (interceptor) {
+      return { type: REPORT.ENGAGE_BOMBER, sector: bomber.sector, slot: interceptor.slot, action: ACTION.ENGAGE };
+    }
+
+    const defenseSector = bomber.sector === home ? home : MIDDLE;
+    const launchPlatforms = ready.filter(unit => this.canLaunchJet(unit)
+      && !this.opponentPatrolBlocked(unit.sector));
+    const carrier = launchPlatforms.find(unit => unit.sector === defenseSector) ?? launchPlatforms[0];
+    if (carrier && AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot])) {
+      return { type: REPORT.LAUNCH_JET, sector: carrier.sector, slot: carrier.slot, action: ACTION.LAUNCH_JET };
+    }
+
+    if (!jets.some(unit => unit.sector === defenseSector)) {
+      const approaches = jets.flatMap(unit => {
+        const advancing = unit.sector > defenseSector;
+        const sector = moveDestination(unit, advancing);
+        if (sector === null) return [];
+        return [{ type: advancing ? REPORT.SCRAMBLE_JET : REPORT.FALLBACK, sector, slot: unit.slot,
+          action: advancing ? ACTION.ADVANCE : ACTION.FALLBACK }];
+      });
+      const approach = approaches.find(plan => plan.sector === defenseSector) ?? approaches[0];
+      if (approach) return approach;
+    }
+
+    const repair = this.planCarrierRepair();
+    if (!repair) return undefined;
+    for (const unit of ready) {
+      const enemyCarrier = this.torpedoTarget(unit);
+      if (enemyCarrier && !enemyCarrier.damaged) {
+        return { type: REPORT.FIRE_TORPEDO, sector: enemyCarrier.sector, slot: unit.slot, action: ACTION.TORPEDO };
+      }
+    }
+    return repair;
+  }
+
   chooseOpponentPlan() {
     const defense = this.planSubDefense();
     if (defense?.action === ACTION.STRIKE) return defense;
@@ -1531,6 +1579,8 @@ export class NavalBomberTurns extends NavalCombatTurns {
     const home = homeSector(OPPONENT);
     const bombers = this.slots.filter(unit => unit?.side === OPPONENT && unit.type === TYPE.BOMBER);
     const ready = bombers.find(unit => this.canBombHQ(unit));
+    const airDefense = this.planBomberDefense();
+    if (airDefense) return airDefense;
     if (ready) return { type: REPORT.BOMBER_HQ_STRIKE, sector: ready.sector, slot: ready.slot, action: ACTION.HQ_STRIKE };
 
     // Launch from S2 while enemy jets can flank aircraft launched at home.

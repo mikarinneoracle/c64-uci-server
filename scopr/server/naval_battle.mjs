@@ -1525,6 +1525,20 @@ export class NavalBomberTurns extends NavalCombatTurns {
     }
 
     const plan = super.planOpponent();
+    if (this.keepOpponentHomeDrone() && plan.action === ACTION.TORPEDO
+      && this.torpedoTarget(this.slots[plan.slot])?.damaged
+      && this.slots.some(unit => unit?.side === PLAYER && this.canBombHQ(unit))) {
+      // Repair our launch platform before spending another order on a carrier
+      // whose jets are already grounded. This does not stop the imminent raid.
+      const damagedCarrier = this.slots.find(unit => unit?.side === OPPONENT
+        && unit.type === TYPE.CARRIER && unit.sector === MIDDLE && unit.damaged
+        && !unit.motion && !unit.engaged && !unit.intercepting);
+      if (damagedCarrier && this.jetReserve[OPPONENT] > 0
+        && AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot])) {
+        return { type: REPORT.FALLBACK, sector: home, slot: damagedCarrier.slot, action: ACTION.FALLBACK };
+      }
+    }
+
     const subReload = plan.type === REPORT.FALLBACK && this.slots[plan.slot]?.type === TYPE.SUB;
     const switchToBomber = subReload && this.lastSimHQOrder !== ACTION.HQ_STRIKE;
     if (plan.type !== REPORT.HOLD && !switchToBomber) return plan;

@@ -1326,6 +1326,13 @@ export class NavalBomberTurns extends NavalCombatTurns {
     }
   }
 
+  moveOrder(unit, action, now) {
+    if (unit.type === TYPE.CARRIER && action === ACTION.ADVANCE && unit.sector === MIDDLE) {
+      return STATUS.DENIED;
+    }
+    return super.moveOrder(unit, action, now);
+  }
+
   bomberStrikeTarget(bomber) {
     return bomber?.damaged ? undefined : super.bomberStrikeTarget(bomber);
   }

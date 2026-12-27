@@ -32,7 +32,8 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
   reserve, up to six reserve JETs. The player and SIM count their turns
   separately. An extra dogfight order does not advance
   the refill counter.
-- A healthy carrier can launch JETs in S1 or S2. A JET can advance one
+- A carrier can only move between its home sector and S2. A healthy
+  carrier can launch JETs from either sector. A JET can advance one
   sector beyond the sector it launched from.
   When a player JET reaches S3, the SIM can move its home carrier to S2
   and launch from there. A visible player SUB in S2 can block that response.

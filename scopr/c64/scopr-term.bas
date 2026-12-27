@@ -1,6 +1,7 @@
 5 rem uuid 00000000-0000-0000-0000-000000000000
 10 rem scopr naval-air terminal for basic v2
 12 rem change host and port for your own server
+13 bu$="00000000-0000-0000-0000-000000000000"
 14 h$="129.146.132.132":p=19832
 20 rem keep net-lib.prg on the same disk in drive 8
 25 rem lower-case source literals give uppercase petscii with petcat
@@ -33,11 +34,13 @@
 307 if hg and s$="" then gosub 2200:goto 205
 310 if s$="" and not nw then a$="type new to start":goto 965
 315 if m$="new defend" then m$="new:defend"
-317 if m$="new attack" then m$="new:attack"
+317 if m$="new attack" or m$="new" then m$="new:attack"
 320 q$=pf$+"scopr:"+m$:if not nw then q$=pf$+s$+":scopr:"+m$
+325 bv=nw:if bv then q$=q$+":"+bu$
 330 if len(q$)>126 then a$="order too long":goto 965
 340 sys 49155:if peek(51712)<>0 then 950
 370 gosub 700:if er<>0 then 950
+375 if bv and r$="err:mode" then bv=0:q$=pf$+"scopr:"+m$:goto 370
 380 if left$(r$,4)="err:" then a$=r$:gosub 1300:goto 960
 480 for j=1 to len(r$):if mid$(r$,j,1)=":" then 510
 490 next
@@ -191,4 +194,4 @@
 2120 gosub 700:sys 49158:return
 2200 a$="carrier advances only to s2":gosub 1300
 2205 a$="build uuid":gosub 1300
-2210 a$="00000000-0000-0000-0000-000000000000":gosub 1300:return
+2210 a$=bu$:gosub 1300:return

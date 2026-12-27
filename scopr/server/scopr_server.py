@@ -17,7 +17,7 @@ import socket
 import sys
 from time import gmtime, monotonic
 
-from scopr import BasicPairing, ScoprSession, ScoprWorker
+from scopr import BasicPairing, ScoprSession, ScoprWorker, latest_basic_build, scopr_start_options
 
 MAX_PKTS_PER_SEC = 10
 MAX_PACKET_BYTES = 128
@@ -61,6 +61,7 @@ class GameSessions:
     def __init__(self, pairing_required=False):
         self.sessions = {}
         self.scopr_worker = ScoprWorker()
+        self.latest_basic_build = latest_basic_build()
         self.pairing_required = pairing_required
         self.pairing = BasicPairing(os.environ['SCOPR_BASIC_PAIRING_SOCKET']) if pairing_required else None
 
@@ -93,19 +94,22 @@ class GameSessions:
 
     def start_scopr(self, arguments, now, sid=None, token_digest=None):
         prefix = f'{sid}:SCOPR:' if sid else ''
-        if len(arguments) > 1 or (arguments and arguments[0] not in ('ATTACK', 'DEFEND')):
+        options = scopr_start_options(arguments)
+        if options is None:
             return f'{prefix}ERR:MODE'
+        mode, client_build = options
         if sid is None and len(self.sessions) >= MAX_SESSIONS:
             self.prune(now)
             if len(self.sessions) >= MAX_SESSIONS:
                 return 'ERR:FULL'
 
         sid = sid or self.new_id()
-        mode = arguments[0] if arguments else 'ATTACK'
         lines = self.scopr_request(op='start', sid=sid, mode=mode)
         if not lines:
             return f'{prefix}ERR:ENGINE'
         session = ScoprSession(now, deque(lines), token_digest)
+        if self.latest_basic_build and client_build != self.latest_basic_build:
+            session.lines.append('UPDATE AVAILABLE - SEE ITCH.IO')
         self.sessions[sid] = session
         return session.next_line(sid)
 
@@ -171,7 +175,7 @@ class GameSessions:
             digest = sha256(bytes.fromhex(token)).digest()
             if parts[1:3] == ['SCOPR', 'NEW'] and self.pairing:
                 arguments = parts[3:]
-                if len(arguments) > 1 or (arguments and arguments[0] not in ('ATTACK', 'DEFEND')):
+                if scopr_start_options(arguments) is None:
                     return 'ERR:MODE'
                 self.prune(now)
                 if len(self.sessions) >= MAX_SESSIONS:

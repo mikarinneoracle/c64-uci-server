@@ -1677,39 +1677,58 @@ function validWinLimit(value) {
   return Number.isInteger(value) && value >= 1 && value <= 9;
 }
 
-export async function loadNavalWinLimit(env = process.env, warn = console.warn) {
-  const override = env.NAVAL_MISSILE_HITS_TO_WIN;
-  if (override !== undefined) {
-    if (/^[1-9]$/.test(override)) return Number(override);
-    warn('NAVAL-AIR ignoring invalid NAVAL_MISSILE_HITS_TO_WIN. Expected an integer from 1 to 9.');
-  }
+async function loadNavalConfig(env, warn) {
   const configPath = env.SCOPR_CONFIG_PATH ?? '/data/config.json';
   const waitSeconds = Number(env.SCOPR_CONFIG_WAIT_SECONDS ?? 0);
   const deadline = performance.now() + (Number.isFinite(waitSeconds) ? Math.max(0, waitSeconds) * 1000 : 0);
   for (;;) {
     try {
-      const config = JSON.parse(await readFile(configPath, 'utf8'));
-      const configured = config?.naval?.missile_hits_to_win;
-      if (configured === undefined) return DEFAULT_WIN_LIMIT;
-      if (validWinLimit(configured)) return configured;
-      warn('NAVAL-AIR ignoring invalid naval.missile_hits_to_win. Expected an integer from 1 to 9.');
-      return DEFAULT_WIN_LIMIT;
+      return JSON.parse(await readFile(configPath, 'utf8'))?.naval;
     } catch (error) {
       if (error.code !== 'ENOENT') {
         warn(`NAVAL-AIR cannot read its match configuration (${error.code ?? error.name}). Using defaults.`);
-        return DEFAULT_WIN_LIMIT;
+        return;
       }
-      if (performance.now() >= deadline) return DEFAULT_WIN_LIMIT;
+      if (performance.now() >= deadline) return;
       await delay(250);
     }
   }
 }
 
+async function loadNavalSettings(env, warn) {
+  const override = env.NAVAL_MISSILE_HITS_TO_WIN;
+  const config = await loadNavalConfig(env, warn);
+  const latestPrgUuid = config?.latest_prg_uuid ?? env.SCOPR_LATEST_PRG_UUID;
+  let winLimit = DEFAULT_WIN_LIMIT;
+  if (override !== undefined && !/^[1-9]$/.test(override)) {
+    warn('NAVAL-AIR ignoring invalid NAVAL_MISSILE_HITS_TO_WIN. Expected an integer from 1 to 9.');
+  }
+  if (/^[1-9]$/.test(override)) {
+    winLimit = Number(override);
+  } else if (validWinLimit(config?.missile_hits_to_win)) {
+    winLimit = config.missile_hits_to_win;
+  } else if (config?.missile_hits_to_win !== undefined) {
+    warn('NAVAL-AIR ignoring invalid naval.missile_hits_to_win. Expected an integer from 1 to 9.');
+  }
+  return { winLimit, latestPrgUuid };
+}
+
+export async function loadNavalWinLimit(env = process.env, warn = console.warn) {
+  return (await loadNavalSettings(env, warn)).winLimit;
+}
+
+function parseBuildUuid(value) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) return;
+  const bytes = Buffer.from(value.replaceAll('-', ''), 'hex');
+  if (bytes.some(Boolean)) return bytes;
+}
+
 export function createNavalBattleServer({ maxClients = 8, idleMs = 300_000, frameMs = 5000,
-  winLimit = DEFAULT_WIN_LIMIT, pairing, pairingRequired = false, preauthMs = 3000,
+  winLimit = DEFAULT_WIN_LIMIT, latestPrgUuid, pairing, pairingRequired = false, preauthMs = 3000,
   maxPendingSockets = 32, reportMs = 120_000, privateVerifier, archive } = {}) {
   if (!validWinLimit(winLimit)) throw new RangeError('NAVAL-AIR win limit must be an integer from 1 to 9');
   if (pairingRequired && !pairing) throw new Error('NAVAL-AIR pairing required without a verifier');
+  const latestPrgBuild = parseBuildUuid(latestPrgUuid);
   let activeClients = 0;
   let busyClients = 0;
   let pendingSockets = 0;
@@ -1845,9 +1864,15 @@ export function createNavalBattleServer({ maxClients = 8, idleMs = 300_000, fram
       if (command === PAIR_COMMAND.PLAY && payload.length === maxPayload) return play(command, payload);
       if (battle) return fail(command);
       let response;
-      if (command === PAIR_COMMAND.BEGIN && payload.length <= 1) {
+      if (command === PAIR_COMMAND.BEGIN && [0, 1, 17].includes(payload.length)) {
         if (payload.length && payload[0] !== BOMBER_VERSION) return fail(command, PAIR_STATUS.VERSION);
         response = pairing.begin(address);
+        const clientBuild = payload.subarray(1);
+        // Only UUID-aware clients can receive the optional advisory byte.
+        if (response.status === PAIR_STATUS.OK && latestPrgBuild && clientBuild.length === 16
+          && clientBuild.some(Boolean) && !clientBuild.equals(latestPrgBuild)) {
+          response = { ...response, data: Buffer.concat([response.data, Buffer.of(1)]) };
+        }
       } else if (command === PAIR_COMMAND.CHECK && payload.length === PAIR_TOKEN_BYTES) response = pairing.check(payload, address);
       else return fail(command);
       return respond(command, response.status, response.data, true);
@@ -1905,7 +1930,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const host = process.env.WOPR2_NAVAL_BATTLE_HOST ?? '127.0.0.1';
   const port = Number(process.env.WOPR2_NAVAL_BATTLE_PORT ?? DEFAULT_PORT);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new RangeError('Invalid NAVAL-AIR battle port');
-  const winLimit = await loadNavalWinLimit();
+  const { winLimit, latestPrgUuid } = await loadNavalSettings(process.env, console.warn);
   const config = loadNavalPairingConfig();
   const pairing = config ? new NavalPairing() : undefined;
   let privateVerifier;
@@ -1922,7 +1947,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
   }
   const server = createNavalBattleServer({
-    winLimit, pairing, pairingRequired: config?.required, privateVerifier, archive: createNavalMatchArchive(),
+    winLimit, latestPrgUuid, pairing, pairingRequired: config?.required, privateVerifier, archive: createNavalMatchArchive(),
   });
   server.listen(port, host, () => console.log('NAVAL-AIR BATTLE READY', host, port, `missile_hits_to_win=${winLimit}`));
 }

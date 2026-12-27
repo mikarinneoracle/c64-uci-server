@@ -67,6 +67,11 @@ Edit numbered BASIC lines directly on the C64 or edit the `.bas` file with
 a text editor. The build tokenizes the source with `petcat`. Use `LIST 5`
 after loading the program to see its build UUID.
 
+To show an optional update hint, set `naval.latest_basic_uuid` in the JSON
+file selected by `SCOPR_CONFIG_PATH` before starting the server. Set it to the
+build UUID of your current distribution. Older or unidentified builds get
+one hint when a match starts and can continue playing.
+
 ## How the code fits together
 
 ```text

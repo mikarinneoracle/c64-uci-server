@@ -11,12 +11,55 @@ from pathlib import Path
 from select import select
 import subprocess
 import socket
-from time import monotonic
+from time import monotonic, sleep
+from uuid import UUID
 
 
 WORKER_PATH = Path(__file__).with_name('naval_teletype.mjs')
 RESPONSE_TIMEOUT = 1.0
 MAX_RESPONSE_BYTES = 8192
+
+
+def build_uuid(value):
+    if not isinstance(value, str) or len(value) != 36:
+        return None
+    try:
+        version = UUID(value)
+    except ValueError:
+        return None
+    return version if version.int and str(version) == value.lower() else None
+
+
+def latest_basic_build():
+    fallback = build_uuid(os.environ.get('SCOPR_LATEST_BASIC_UUID'))
+    path = Path(os.environ.get('SCOPR_CONFIG_PATH', '/data/config.json'))
+    try:
+        wait = float(os.environ.get('SCOPR_CONFIG_WAIT_SECONDS', '0'))
+    except ValueError:
+        wait = 0
+    deadline = monotonic() + (max(0, wait) if wait < float('inf') else 0)
+    while True:
+        try:
+            config = json.loads(path.read_text(encoding='utf-8'))
+            naval = config.get('naval') if isinstance(config, dict) else None
+            if isinstance(naval, dict) and 'latest_basic_uuid' in naval:
+                return build_uuid(naval['latest_basic_uuid'])
+            return fallback
+        except FileNotFoundError:
+            if monotonic() >= deadline:
+                return fallback
+            sleep(0.25)
+        except (OSError, ValueError):
+            return fallback
+
+
+def scopr_start_options(arguments):
+    if not arguments:
+        return 'ATTACK', None
+    if len(arguments) > 2 or arguments[0] not in ('ATTACK', 'DEFEND'):
+        return None
+    # Malformed build metadata is treated as an unidentified build.
+    return arguments[0], build_uuid(arguments[1]) if len(arguments) == 2 else None
 
 
 @dataclass

@@ -1448,6 +1448,15 @@ export class NavalBomberTurns extends NavalCombatTurns {
     return undefined;
   }
 
+  planCarrierRepair() {
+    if (!this.jetReserve[OPPONENT] || !AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot])) return undefined;
+    const carrier = this.slots.find(unit => unit?.side === OPPONENT
+      && unit.type === TYPE.CARRIER && unit.sector === MIDDLE && unit.damaged
+      && !unit.motion && !unit.engaged && !unit.intercepting);
+    if (!carrier) return undefined;
+    return { type: REPORT.FALLBACK, sector: homeSector(OPPONENT), slot: carrier.slot, action: ACTION.FALLBACK };
+  }
+
   planDefendingHome() {
     const home = homeSector(OPPONENT);
     const ready = this.slots.filter(unit => unit?.side === OPPONENT
@@ -1487,6 +1496,17 @@ export class NavalBomberTurns extends NavalCombatTurns {
         return { type: REPORT.ADVANCE_CARRIER, sector: MIDDLE, slot: homeCarrier.slot, action: ACTION.ADVANCE };
       }
       return { type: REPORT.LAUNCH_JET, sector: home, slot: homeCarrier.slot, action: ACTION.LAUNCH_JET };
+    }
+
+    // A surviving carrier is the way back into the air fight when the
+    // intruder has grounded the last launch platform.
+    const repair = this.planCarrierRepair();
+    if (repair) {
+      const canGroundCarrier = ready.some(unit => {
+        const target = this.torpedoTarget(unit);
+        return target && !target.damaged;
+      });
+      if (!canGroundCarrier) return repair;
     }
 
     const seaSlots = SEA_SLOTS[OPPONENT];
@@ -1530,13 +1550,8 @@ export class NavalBomberTurns extends NavalCombatTurns {
       && this.slots.some(unit => unit?.side === PLAYER && this.canBombHQ(unit))) {
       // Repair our launch platform before spending another order on a carrier
       // whose jets are already grounded. This does not stop the imminent raid.
-      const damagedCarrier = this.slots.find(unit => unit?.side === OPPONENT
-        && unit.type === TYPE.CARRIER && unit.sector === MIDDLE && unit.damaged
-        && !unit.motion && !unit.engaged && !unit.intercepting);
-      if (damagedCarrier && this.jetReserve[OPPONENT] > 0
-        && AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot])) {
-        return { type: REPORT.FALLBACK, sector: home, slot: damagedCarrier.slot, action: ACTION.FALLBACK };
-      }
+      const repair = this.planCarrierRepair();
+      if (repair) return repair;
     }
 
     const subReload = plan.type === REPORT.FALLBACK && this.slots[plan.slot]?.type === TYPE.SUB;

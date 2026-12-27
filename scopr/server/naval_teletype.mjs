@@ -301,6 +301,9 @@ export class NavalTeletype {
     const unit = selectUnit(this.battle, selector, order);
     if (typeof unit === 'string') return unit;
     const action = typeof order.action === 'function' ? order.action(unit) : order.action;
+    if (action === ACTION.ADVANCE && unit.type === TYPE.CARRIER && unit.sector === 1) {
+      return 'CARRIER CANNOT ADVANCE PAST S2';
+    }
     return this.send(COMMAND.ACTION, unit.slot, action);
   }
 

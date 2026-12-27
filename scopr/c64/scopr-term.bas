@@ -187,5 +187,6 @@
 2100 rem short request. release socket while the player uses a browser
 2110 sys 49155:er=peek(51712):if er<>0 then return
 2120 gosub 700:sys 49158:return
-2200 a$="build uuid":gosub 1300
+2200 a$="carrier advances only to s2":gosub 1300
+2205 a$="build uuid":gosub 1300
 2210 a$="00000000-0000-0000-0000-000000000000":gosub 1300:return

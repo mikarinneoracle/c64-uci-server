@@ -61,6 +61,7 @@ const REPORT_NAMES = codeNames(REPORT);
 export const ADVICE = Object.freeze({
   DEFAULT: 1, SUB_EXPOSED: 2, BOMBER_UNESCORTED: 3, USE_ENGAGE: 4, JET_INTERCEPT: 5,
   DRONE_INTERCEPT: 5, SUB_ADVANCE: 6, SUB_FIRE: 7, CARRIER_LAUNCH: 8, SUB_SUSPECTED: 9, BOMBER_HQ: 10,
+  BOMBER_ADVANCE: 11,
 });
 export const TURN_SWEEP_MS = 820;
 export const SIM_REPORT_MS = 1500;
@@ -608,9 +609,13 @@ export class NavalTurns extends NavalBattle {
         && contact.sector === unit.sector));
     if (bomber) return reportByte(ADVICE.BOMBER_UNESCORTED, bomber.sector);
     const sub = own.find(unit => unit.type === TYPE.SUB && !unit.fired);
-    if (this.missileDuration(sub)) return reportByte(ADVICE.SUB_FIRE, sub.sector);
+    if (this.shouldAdviseSubMissile(sub)) return reportByte(ADVICE.SUB_FIRE, sub.sector);
     if (sub?.sector === homeSector(PLAYER)) return reportByte(ADVICE.SUB_ADVANCE, MIDDLE);
     return reportByte(ADVICE.DEFAULT, homeSector(PLAYER));
+  }
+
+  shouldAdviseSubMissile(sub) {
+    return Boolean(this.missileDuration(sub));
   }
 
   canDeployOpponentDrone() {
@@ -1377,13 +1382,44 @@ export class NavalBomberTurns extends NavalCombatTurns {
     return { side: unit.side, at: end, shot };
   }
 
+  shouldAdviseSubMissile(sub) {
+    if (!super.shouldAdviseSubMissile(sub)) return false;
+    if (sub.sector === forwardSector(PLAYER) && !this.visibleTo(sub, OPPONENT)) return true;
+    return !this.slots.some(unit => unit?.side === OPPONENT && unit.type === TYPE.DRONE
+      && !unit.engaged && !unit.intercepting && !unit.interceptSpent
+      && (unit.motion?.to.sector ?? unit.sector) >= sub.sector);
+  }
+
   playerAdvice() {
-    const advice = super.playerAdvice();
-    if ([ADVICE.DEFAULT, ADVICE.CARRIER_LAUNCH, ADVICE.SUB_ADVANCE].includes(advice >> 2)) {
-      const bomber = AIR_SLOTS[PLAYER].map(slot => this.slots[slot]).find(unit => this.canBombHQ(unit));
-      if (bomber) return reportByte(ADVICE.BOMBER_HQ, bomber.sector);
+    const bombers = AIR_SLOTS[PLAYER].map(slot => this.slots[slot])
+      .filter(unit => unit?.type === TYPE.BOMBER);
+    const ready = bombers.find(unit => this.canBombHQ(unit));
+    if (ready && this.hits[PLAYER] === this.winLimit - 1) {
+      return reportByte(ADVICE.BOMBER_HQ, ready.sector);
     }
-    return advice;
+
+    const advice = super.playerAdvice();
+    const type = advice >> 2;
+    const routine = [ADVICE.DEFAULT, ADVICE.CARRIER_LAUNCH, ADVICE.SUB_ADVANCE].includes(type);
+    if (ready && routine) return reportByte(ADVICE.BOMBER_HQ, ready.sector);
+
+    // Keep urgent warnings and a viable SUB shot ahead of a multi-turn route.
+    const riskyJetFight = type === ADVICE.USE_ENGAGE && (advice & 3) === MIDDLE;
+    if (!routine && !riskyJetFight && type !== ADVICE.BOMBER_UNESCORTED) return advice;
+
+    const jets = this.slots.filter(unit => unit?.type === TYPE.JET);
+    const readyInMiddle = jets.filter(unit => unit.sector === MIDDLE
+      && !unit.motion && !unit.engaged && !unit.intercepting);
+    if (readyInMiddle.filter(unit => unit.side === OPPONENT).length < 2
+      || readyInMiddle.filter(unit => unit.side === PLAYER).length >= 2
+      || jets.some(unit => unit.side === OPPONENT && unit.sector === forwardSector(PLAYER))) {
+      return advice;
+    }
+
+    const canAdvance = unit => !unit.motion && !unit.engaged && !unit.hqSpent;
+    const bomber = bombers.find(unit => unit.sector === MIDDLE && canAdvance(unit))
+      ?? bombers.find(unit => unit.sector === homeSector(PLAYER) && !unit.damaged && canAdvance(unit));
+    return bomber ? reportByte(ADVICE.BOMBER_ADVANCE, moveDestination(bomber, true)) : advice;
   }
 
   opponentPatrolBlocked(sector) {

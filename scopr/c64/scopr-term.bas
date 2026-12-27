@@ -147,9 +147,11 @@
 1570 data "    ##","","        #####"
 1580 data " ###","","       ######"
 1590 data "  ######","","        #####"
-1600 poke 54296,15:poke 54277,0:poke 54278,240:poke 54273,45:poke 54276,17
-1610 for d=1 to 25:next:poke 54276,0:poke 54296,0:return
-1620 return
+1600 poke 54276,8:poke 54272,0:poke 54273,45:poke 54277,0:poke 54278,240
+1605 poke 54296,15:poke 54276,17:be=ti
+1610 dt=ti-be:if dt<0 then dt=dt+5184000
+1615 if dt<5 then 1610
+1620 poke 54276,0:poke 54296,0:return
 1700 rem finish the old match on new or quit
 1710 if s$="" then 1740
 1720 q$=pf$+s$+":scopr:quit":gosub 2100

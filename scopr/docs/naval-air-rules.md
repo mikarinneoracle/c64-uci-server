@@ -39,6 +39,10 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 - `ENGAGE` chooses among visible, available aircraft in the JET's sector.
   Its priority is **JET, then DRONE, then BOMBER**. When several targets
   have the same priority, it chooses the closest.
+- A regular JET dogfight gives each side a 40% chance to win and a 20%
+  chance that both JETs are lost, including in an opponent's home sector.
+  If the initiator's side has at least two ready JETs against one in the
+  same sector, the initiator has an 80% chance to win.
 - A drone goes down on the first hit. A bomber is damaged on its first hit
   and lost on its second. A damaged bomber can still make an HQ strike
   with its bomb load.

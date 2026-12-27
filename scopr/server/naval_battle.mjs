@@ -975,7 +975,7 @@ export class NavalCombatTurns extends NavalScoreTurns {
 
   isFlankingEngagement(attacker, target) {
     if (target.type !== TYPE.JET) return false;
-    if (attacker.sector === homeSector(target.side)) return true;
+    if (this.version === COMBAT_VERSION && attacker.sector === homeSector(target.side)) return true;
 
     const ready = this.slots.filter(unit => unit?.type === TYPE.JET && unit.sector === attacker.sector
       && !unit.motion && !unit.engaged && !unit.intercepting);

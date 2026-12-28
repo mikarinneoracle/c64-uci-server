@@ -384,6 +384,10 @@ export class NavalBattle {
     });
   }
 
+  canInterceptHQ(unit) {
+    return unit?.type === this.missileDefenderType && !unit.engaged && !unit.intercepting && !unit.interceptSpent;
+  }
+
   interceptMissile(side, shot, now) {
     const end = Math.min(now, shot.end);
     const crossingTime = x => shot.start + (x - shot.from.x) / (shot.to.x - shot.from.x) * (shot.end - shot.start);
@@ -392,8 +396,7 @@ export class NavalBattle {
     let interceptor;
     let firstContact = Infinity;
     for (const unit of this.slots) {
-      if (!unit || unit.side === side || unit.type !== this.missileDefenderType || unit.engaged
-        || unit.intercepting || unit.interceptSpent) continue;
+      if (!this.canInterceptHQ(unit) || unit.side === side) continue;
       const sector = unit.motion?.to.sector ?? unit.sector;
       const left = SECTOR_SPLITS[sector - 1] ?? 0;
       const right = SECTOR_SPLITS[sector] ?? WIDTH;
@@ -1290,8 +1293,12 @@ export class NavalBomberTurns extends NavalCombatTurns {
   }
 
   visibleTo(unit, viewer) {
-    return unit.type === TYPE.BOMBER || (viewer === PLAYER && unit.trackedByPlayerScan === true)
-      || super.visibleTo(unit, viewer);
+    if (unit.type === TYPE.BOMBER) {
+      return viewer === unit.side || unit.sector === forwardSector(unit.side) || unit.strikeRevealed === true
+        || this.slots.some(contact => contact?.side === viewer && contact.type === TYPE.DRONE
+          && contact.sector === unit.sector);
+    }
+    return (viewer === PLAYER && unit.trackedByPlayerScan === true) || super.visibleTo(unit, viewer);
   }
 
   resolveEngagementLoss(unit) {
@@ -1303,21 +1310,18 @@ export class NavalBomberTurns extends NavalCombatTurns {
 
   finishInterception(unit, shot) {
     const event = super.finishInterception(unit, shot);
-    // A home-sector drone can stop a distant HQ shot only by expending itself.
-    // A visible sub already firing from that same home sector remains the
-    // ordinary, reusable interception case.
-    if (unit.type !== TYPE.DRONE || unit.sector !== homeSector(unit.side)
-      || shot.launchSector === undefined || shot.launchSector === homeSector(unit.side)) return event;
-    return this.destroyUnit(unit) ? EVENT.MISSILE_INTERCEPTED_DRONE_LOST : event;
+    return unit.type === TYPE.DRONE && this.destroyUnit(unit) ? EVENT.MISSILE_INTERCEPTED_DRONE_LOST : event;
   }
 
   finishMotion(unit) {
     const home = homeSector(unit.side);
-    const returningHome = unit.sector !== home && unit.motion.to.sector === home;
+    const changingSector = unit.sector !== unit.motion.to.sector;
+    const returningHome = changingSector && unit.motion.to.sector === home;
     const bomberResupply = unit.type === TYPE.BOMBER && (unit.damaged || unit.hqSpent) && returningHome;
     const carrierRepair = unit.type === TYPE.CARRIER && unit.damaged && returningHome;
     super.finishMotion(unit);
     if (returningHome && unit.type === TYPE.SUB) delete unit.trackedByPlayerScan;
+    if (changingSector && unit.type === TYPE.BOMBER) delete unit.strikeRevealed;
     if (unit.repairedAtHome && unit.sector !== home) unit.repairedAtHome = false;
     if (carrierRepair || (bomberResupply && unit.damaged)) unit.repairedAtHome = true;
     if (bomberResupply) {
@@ -1340,6 +1344,19 @@ export class NavalBomberTurns extends NavalCombatTurns {
 
   bomberStrikeTarget(bomber) {
     return bomber?.damaged ? undefined : super.bomberStrikeTarget(bomber);
+  }
+
+  startBomberStrike(bomber, now) {
+    const status = super.startBomberStrike(bomber, now);
+    if (status === STATUS.OK) bomber.strikeRevealed = true;
+    return status;
+  }
+
+  hqDrone(attacker, now = this.battleTime) {
+    const sector = forwardSector(attacker);
+    return this.slots.find(unit => this.canInterceptHQ(unit) && unit.side !== attacker
+      && (unit.motion?.to.sector ?? unit.sector) === sector
+      && (!unit.motion || unit.motion.end <= now));
   }
 
   canBombHQ(unit) {
@@ -1379,6 +1396,12 @@ export class NavalBomberTurns extends NavalCombatTurns {
     if (this.slots[unit.slot] !== unit) return undefined;
     if (unit.motion?.end <= now) this.finishMotion(unit);
     this.returnToPatrol(unit, patrol, now);
+    const interceptor = this.hqDrone(unit.side, end);
+    if (interceptor) {
+      if (interceptor.motion) this.finishMotion(interceptor);
+      this.emit(this.finishInterception(interceptor, shot));
+      return undefined;
+    }
     return { side: unit.side, at: end, shot };
   }
 
@@ -1393,7 +1416,7 @@ export class NavalBomberTurns extends NavalCombatTurns {
   playerAdvice() {
     const bombers = AIR_SLOTS[PLAYER].map(slot => this.slots[slot])
       .filter(unit => unit?.type === TYPE.BOMBER);
-    const ready = bombers.find(unit => this.canBombHQ(unit));
+    const ready = !this.hqDrone(PLAYER) && bombers.find(unit => this.canBombHQ(unit));
     if (ready && this.hits[PLAYER] === this.winLimit - 1) {
       return reportByte(ADVICE.BOMBER_HQ, ready.sector);
     }
@@ -1591,11 +1614,16 @@ export class NavalBomberTurns extends NavalCombatTurns {
       return { type: REPORT.FALLBACK, sector: home, slot: middleJets[0].slot, action: ACTION.FALLBACK };
     }
 
+    const roomForAir = AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot]);
+    if (bomber.sector === home && !this.hqDrone(PLAYER) && roomForAir && this.droneReserve[OPPONENT] > 0) {
+      return { type: REPORT.DEPLOY_DRONE, sector: home, unitType: TYPE.DRONE };
+    }
+
     const defenseSector = bomber.sector === home ? home : MIDDLE;
     const launchPlatforms = ready.filter(unit => this.canLaunchJet(unit)
       && !this.opponentPatrolBlocked(unit.sector));
     const carrier = launchPlatforms.find(unit => unit.sector === defenseSector) ?? launchPlatforms[0];
-    if (carrier && AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot])) {
+    if (carrier && roomForAir) {
       return { type: REPORT.LAUNCH_JET, sector: carrier.sector, slot: carrier.slot, action: ACTION.LAUNCH_JET };
     }
 
@@ -1626,7 +1654,8 @@ export class NavalBomberTurns extends NavalCombatTurns {
     const home = homeSector(OPPONENT);
     const bomberThreat = this.visibleBomberThreat();
     const airDefense = this.planBomberDefense(bomberThreat);
-    if (bomberThreat?.sector === home && bomberThreat.damaged && airDefense?.action === ACTION.ENGAGE) {
+    if (bomberThreat?.sector === home && (airDefense?.type === REPORT.DEPLOY_DRONE
+      || (bomberThreat.damaged && airDefense?.action === ACTION.ENGAGE))) {
       return airDefense;
     }
 
@@ -1637,8 +1666,12 @@ export class NavalBomberTurns extends NavalCombatTurns {
 
     const bombers = this.slots.filter(unit => unit?.side === OPPONENT && unit.type === TYPE.BOMBER);
     const ready = bombers.find(unit => this.canBombHQ(unit));
+    const bomberRaid = ready && {
+      type: REPORT.BOMBER_HQ_STRIKE, sector: ready.sector, slot: ready.slot, action: ACTION.HQ_STRIKE,
+    };
+    const guardedHQ = this.hqDrone(OPPONENT);
     if (airDefense) return airDefense;
-    if (ready) return { type: REPORT.BOMBER_HQ_STRIKE, sector: ready.sector, slot: ready.slot, action: ACTION.HQ_STRIKE };
+    if (bomberRaid && !guardedHQ) return bomberRaid;
 
     // Launch from S2 while enemy jets can flank aircraft launched at home.
     if (this.opponentPatrolBlocked(home)) {
@@ -1671,22 +1704,25 @@ export class NavalBomberTurns extends NavalCombatTurns {
       if (repair) return repair;
     }
 
-    const subReload = plan.type === REPORT.FALLBACK && this.slots[plan.slot]?.type === TYPE.SUB;
-    const switchToBomber = subReload && this.lastSimHQOrder !== ACTION.HQ_STRIKE;
-    if (plan.type !== REPORT.HOLD && !switchToBomber) return plan;
+    const subReload = plan.type === REPORT.FALLBACK && moving?.type === TYPE.SUB;
+    const startSubApproach = !this.keepOpponentHomeDrone() && bombers.some(unit => !unit.hqSpent)
+      && moving?.type === TYPE.SUB && plan.action === ACTION.ADVANCE && moving.sector === home;
+    const scoutInMiddle = this.slots.some(unit => unit?.side === PLAYER && unit.type === TYPE.DRONE
+      && unit.sector === MIDDLE && this.visibleTo(unit, OPPONENT));
+    const clearBomberRoute = !guardedHQ && !scoutInMiddle && !this.opponentPatrolBlocked(forwardSector(OPPONENT));
+    const useBomber = clearBomberRoute && this.lastSimHQOrder !== ACTION.HQ_STRIKE && (subReload || startSubApproach);
+    if (plan.type !== REPORT.HOLD && !useBomber) return plan;
+    if (bomberRaid) return bomberRaid;
 
-    const bomber = bombers[0];
-    if (!bomber && AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot])) {
+    const bomber = bombers.find(unit => !unit.hqSpent) ?? bombers[0];
+    if (!bomber && clearBomberRoute && AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot])) {
       return { type: REPORT.DEPLOY_UNIT, sector: home, unitType: TYPE.BOMBER };
     }
     if (!bomber) return plan;
 
     const advancing = !bomber.hqSpent;
     const sector = moveDestination(bomber, advancing);
-    if (sector === null) return plan;
-    if (advancing && this.opponentPatrolBlocked(sector)) {
-      return plan;
-    }
+    if (sector === null || (advancing && !clearBomberRoute)) return plan;
     return { type: advancing ? REPORT.DEPLOY_UNIT : REPORT.FALLBACK, sector, slot: bomber.slot,
       action: advancing ? ACTION.ADVANCE : ACTION.FALLBACK };
   }

@@ -50,20 +50,30 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 ## Detection and HQ attacks
 
-- A DRONE can reveal a hostile SUB in the same sector. `SCAN` (shown as
-  **SCAN S1/S2** in the PRG) tracks enemy SUBs currently in S1 or S2 until they
-  sink or return to their home sector, S3. Launching an HQ missile also reveals
-  the SUB.
-- When defending, the SIM aims to keep a DRONE with an unused intercept
-  at home (S3 on the player's map). It can deploy a replacement or recall
-  its S2 patrol if it cannot deploy one. A spare DRONE can patrol S2 when
-  clear. When attacking, the SIM can send its only DRONE on patrol.
-- A loaded SUB can launch an HQ missile from S2 or S3. Drones can intercept
-  along the route. A missile launched from S3 by a hidden SUB bypasses
-  drone interception. A SUB can also torpedo a carrier in the same sector.
-- A loaded BOMBER can strike HQ from S3. A healthy BOMBER can attack a
-  visible SUB in its own sector. Returning to S1 repairs or reloads units
-  that support it.
+- A DRONE detects opposing BOMBERs in the same sector and can reveal enemy
+  SUBs. `SCAN` (**SCAN S1/S2** in the PRG) tracks enemy SUBs currently in S1
+  or S2 until they sink or return home. Firing an HQ missile also reveals a SUB.
+- Either side can move a BOMBER unseen through its own S1 and S2. A
+  hostile DRONE in the same sector, arrival in enemy S3, or a successful
+  `STRIKE` order against a revealed SUB exposes it. The exposure from
+  `STRIKE` lasts until the BOMBER changes sectors. `SCAN` tracks SUBs.
+- A loaded SUB fires HQ missiles from S2 or S3. A ready DRONE along the route
+  can intercept them. A hidden SUB firing from S3 bypasses interception.
+  A SUB can also torpedo a CARRIER in the same sector.
+- A loaded BOMBER can strike HQ from S3, even while damaged. A ready DRONE
+  at the target HQ intercepts the strike. Either kind of successful HQ
+  interception destroys the DRONE and expends the attacking unit's HQ
+  payload. Returning home to S1 reloads the SUB or BOMBER and repairs a
+  damaged BOMBER.
+- The defending SIM uses home-sector DRONEs and JETs to cover HQ. It needs
+  a free aircraft slot to deploy a reserve DRONE. The SIM can use a
+  concealed BOMBER or SUB to approach the player's HQ.
+
+## Tactical advice
+
+- In the graphical PRG, open **ADVICE/UNITS** during your turn to show the
+  tactical hint and inspect contacts. In BASIC, use `HELP` for the hint.
+  Both leave your turn available.
 
 ## Reading unit status
 

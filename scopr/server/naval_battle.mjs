@@ -1565,21 +1565,30 @@ export class NavalBomberTurns extends NavalCombatTurns {
     return this.chooseOpponentPlan();
   }
 
-  planBomberDefense() {
+  visibleBomberThreat() {
     // The START mode is the player's role. Their ATTACK makes SIM defend.
     if (!this.keepOpponentHomeDrone()) return undefined;
-    const bombers = this.slots.filter(unit => unit?.side === PLAYER && unit.type === TYPE.BOMBER
+    const threats = this.slots.filter(unit => unit?.side === PLAYER && unit.type === TYPE.BOMBER
       && !unit.hqSpent && this.visibleTo(unit, OPPONENT));
-    if (!bombers.length) return undefined;
+    return threats.reduce((nearest, unit) => !nearest || unit.sector > nearest.sector ? unit : nearest, undefined);
+  }
 
+  planBomberDefense(bomber) {
+    if (!bomber) return undefined;
     const home = homeSector(OPPONENT);
-    const bomber = bombers.reduce((nearest, unit) => unit.sector > nearest.sector ? unit : nearest);
     const ready = this.slots.filter(unit => unit?.side === OPPONENT
       && !unit.motion && !unit.engaged && !unit.intercepting);
     const jets = ready.filter(unit => unit.type === TYPE.JET);
     const interceptor = jets.find(unit => this.engageTarget(unit) === bomber);
     if (interceptor) {
       return { type: REPORT.ENGAGE_BOMBER, sector: bomber.sector, slot: interceptor.slot, action: ACTION.ENGAGE };
+    }
+
+    // A hit in S2 still leaves a loaded bomber able to strike from S3.
+    // Send a spare jet home while the bomber is still approaching.
+    const middleJets = jets.filter(jet => jet.sector === MIDDLE);
+    if (bomber.sector !== home && middleJets.length >= 2 && !jets.some(jet => jet.sector === home)) {
+      return { type: REPORT.FALLBACK, sector: home, slot: middleJets[0].slot, action: ACTION.FALLBACK };
     }
 
     const defenseSector = bomber.sector === home ? home : MIDDLE;
@@ -1614,15 +1623,20 @@ export class NavalBomberTurns extends NavalCombatTurns {
   }
 
   chooseOpponentPlan() {
+    const home = homeSector(OPPONENT);
+    const bomberThreat = this.visibleBomberThreat();
+    const airDefense = this.planBomberDefense(bomberThreat);
+    if (bomberThreat?.sector === home && bomberThreat.damaged && airDefense?.action === ACTION.ENGAGE) {
+      return airDefense;
+    }
+
     const defense = this.planSubDefense();
     if (defense?.action === ACTION.STRIKE) return defense;
     const homeDefense = this.keepOpponentHomeDrone() && this.planDefendingHome();
     if (homeDefense || defense) return homeDefense || defense;
 
-    const home = homeSector(OPPONENT);
     const bombers = this.slots.filter(unit => unit?.side === OPPONENT && unit.type === TYPE.BOMBER);
     const ready = bombers.find(unit => this.canBombHQ(unit));
-    const airDefense = this.planBomberDefense();
     if (airDefense) return airDefense;
     if (ready) return { type: REPORT.BOMBER_HQ_STRIKE, sector: ready.sector, slot: ready.slot, action: ACTION.HQ_STRIKE };
 
@@ -1637,7 +1651,17 @@ export class NavalBomberTurns extends NavalCombatTurns {
       }
     }
 
-    const plan = super.planOpponent();
+    let plan = super.planOpponent();
+    const moving = this.slots[plan.slot];
+    if (bomberThreat && plan.action === ACTION.ADVANCE && moving?.type === TYPE.JET
+      && (moving.sector === home || moving.sector === MIDDLE)) {
+      const jets = this.slots.filter(unit => unit?.side === OPPONENT && unit.type === TYPE.JET);
+      const otherSector = moving.sector === home ? MIDDLE : home;
+      if (jets.filter(unit => unit.sector === moving.sector).length === 1
+        && jets.some(unit => unit.sector === otherSector)) {
+        plan = { type: REPORT.HOLD, sector: moving.sector };
+      }
+    }
     if (this.keepOpponentHomeDrone() && plan.action === ACTION.TORPEDO
       && this.torpedoTarget(this.slots[plan.slot])?.damaged
       && this.slots.some(unit => unit?.side === PLAYER && this.canBombHQ(unit))) {

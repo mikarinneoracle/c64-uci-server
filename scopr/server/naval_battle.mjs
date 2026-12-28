@@ -1224,6 +1224,7 @@ export class NavalBomberTurns extends NavalCombatTurns {
     super.reset(mode);
     this.bomberHQStrike = null;
     this.lastSimHQOrder = null;
+    this.homeDroneLaunchLosses = 0;
     this.completedTurns = [0, 0];
     this.history = mode === null || !this.archive ? undefined : new NavalMatchHistory(
       this.archive, this.archiveClient, mode === 0 ? 'DEFEND' : 'ATTACK', this.version, this.winLimit,
@@ -1241,6 +1242,10 @@ export class NavalBomberTurns extends NavalCombatTurns {
   }
 
   onEngagementResolved(initiator, target, winner) {
+    if (this.keepOpponentHomeDrone() && winner === PLAYER && target === this.lastSimDrone
+      && target.sector === homeSector(OPPONENT)) {
+      this.homeDroneLaunchLosses++;
+    }
     const initiatingPhase = initiator.side === PLAYER ? PHASE.PLAYER_CHAIN : PHASE.SIM_CHAIN;
     if (this.phase === initiatingPhase && winner === initiator.side
       && initiator.type === TYPE.JET && target.type === TYPE.JET) {
@@ -1310,6 +1315,9 @@ export class NavalBomberTurns extends NavalCombatTurns {
 
   finishInterception(unit, shot) {
     const event = super.finishInterception(unit, shot);
+    if (unit.type === TYPE.DRONE && unit.side === OPPONENT && unit.sector === homeSector(OPPONENT)) {
+      this.homeDroneLaunchLosses = 0;
+    }
     return unit.type === TYPE.DRONE && this.destroyUnit(unit) ? EVENT.MISSILE_INTERCEPTED_DRONE_LOST : event;
   }
 
@@ -1448,6 +1456,10 @@ export class NavalBomberTurns extends NavalCombatTurns {
   opponentPatrolBlocked(sector) {
     return this.slots.some(unit => unit?.side === PLAYER && unit.type === TYPE.JET
       && unit.sector === sector && this.visibleTo(unit, OPPONENT));
+  }
+
+  canDeployOpponentDrone() {
+    return this.homeDroneLaunchLosses < 2 && super.canDeployOpponentDrone();
   }
 
   keepOpponentHomeDrone() {
@@ -1615,7 +1627,8 @@ export class NavalBomberTurns extends NavalCombatTurns {
     }
 
     const roomForAir = AIR_SLOTS[OPPONENT].some(slot => !this.slots[slot]);
-    if (bomber.sector === home && !this.hqDrone(PLAYER) && roomForAir && this.droneReserve[OPPONENT] > 0) {
+    if (bomber.sector === home && !this.hqDrone(PLAYER) && roomForAir
+      && this.droneReserve[OPPONENT] > 0 && this.homeDroneLaunchLosses < 2) {
       return { type: REPORT.DEPLOY_DRONE, sector: home, unitType: TYPE.DRONE };
     }
 
@@ -1652,6 +1665,8 @@ export class NavalBomberTurns extends NavalCombatTurns {
 
   chooseOpponentPlan() {
     const home = homeSector(OPPONENT);
+    // Keep the reserve grounded until the fighter threat to new launches clears.
+    if (!this.opponentPatrolBlocked(home)) this.homeDroneLaunchLosses = 0;
     const bomberThreat = this.visibleBomberThreat();
     const airDefense = this.planBomberDefense(bomberThreat);
     if (bomberThreat?.sector === home && (airDefense?.type === REPORT.DEPLOY_DRONE
@@ -1737,8 +1752,9 @@ export class NavalBomberTurns extends NavalCombatTurns {
       sector: plan.sector + 1,
       before: this.history.simDecision ?? matchState(this),
     }, () => super.applyOpponentPlan(plan), true) : super.applyOpponentPlan(plan);
-    if (status === STATUS.OK && (plan.action === ACTION.MISSILE || plan.action === ACTION.HQ_STRIKE)) {
-      this.lastSimHQOrder = plan.action;
+    if (status === STATUS.OK) {
+      if (plan.action === ACTION.MISSILE || plan.action === ACTION.HQ_STRIKE) this.lastSimHQOrder = plan.action;
+      if (plan.unitType !== TYPE.DRONE && this.homeDroneLaunchLosses < 2) this.homeDroneLaunchLosses = 0;
     }
     return status;
   }

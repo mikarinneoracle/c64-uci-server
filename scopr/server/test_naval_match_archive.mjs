@@ -52,6 +52,9 @@ test('PRG archives a match before the report, with the SIM decision and the winn
   }
   assert.equal(battle.phase, PHASE.PLAYER);
   assert.deepEqual(await readdir(queue.directory), []);
+  const guard = battle.slots.find(unit => unit?.side === 1 && unit.type === TYPE.DRONE);
+  assert.ok(guard, 'SIM still opens with a drone');
+  guard.interceptSpent = true;
   const bomber = placeIn(battle, 0, TYPE.BOMBER, 2);
   assert.equal(send(COMMAND.ACTION, 12, ACTION.ENGAGE)[2], STATUS.INVALID);
   assert.equal(send(COMMAND.ACTION, bomber.slot, ACTION.HQ_STRIKE)[2], STATUS.OK);

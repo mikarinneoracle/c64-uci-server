@@ -11,8 +11,10 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
   gets another order. This applies to both the player and the SIM. Lost or
   drawn dogfights and engagements against BOMBERs or DRONEs pass the turn
   as usual.
-- `SCAN` counts as an order. Display and help commands such as `MAP`,
-  `HELP` and `UNITS` leave the turn available.
+- Either side gets another order if its `SCAN` reveals a previously
+  hidden enemy SUB. A scan that finds no new contact ends the turn.
+  Display and help commands such as `MAP`, `HELP` and `UNITS` leave the
+  turn available.
 - The first side to score three HQ hits wins with the default settings.
   Submarine missiles and bomber HQ strikes count toward the same total.
 
@@ -30,8 +32,8 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 
 - At the end of every fifth turn it takes, each side gets one JET back in
   reserve, up to six reserve JETs. The player and SIM count their turns
-  separately. An extra dogfight order does not advance
-  the refill counter.
+  separately. A dogfight win or a scan that reveals a new contact
+  leaves the refill counter unchanged until the acting side ends its turn.
 - A carrier can only move between its home sector and S2. A healthy
   carrier can launch JETs from either sector. A JET can advance one
   sector beyond the sector it launched from.
@@ -51,8 +53,9 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
 ## Detection and HQ attacks
 
 - A DRONE detects opposing BOMBERs in the same sector and can reveal enemy
-  SUBs. `SCAN` (**SCAN S1/S2** in the PRG) tracks enemy SUBs currently in S1
-  or S2 until they sink or return home. Firing an HQ missile also reveals a SUB.
+  SUBs. `SCAN` (**SCAN S1/S2** in the PRG) tracks enemy SUBs outside their own
+  home sector until they sink or return home. On the player's map, the player
+  scans S1/S2 and the SIM scans S2/S3. Firing an HQ missile also reveals a SUB.
 - Either side can move a BOMBER unseen through its own S1 and S2. A
   hostile DRONE in the same sector, arrival in enemy S3, or a successful
   `STRIKE` order against a revealed SUB exposes it. The exposure from

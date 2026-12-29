@@ -709,7 +709,6 @@ export class NavalTurns extends NavalBattle {
   beginChain(phase, now, contacts) {
     this.phase = phase;
     this.deadline = null;
-    this.retainsTurn = false;
     this.chainStart = now;
     this.chainBattleStart = this.battleTime;
     this.contacts = contacts;
@@ -731,6 +730,7 @@ export class NavalTurns extends NavalBattle {
     if (this.phase === PHASE.SIM_REPORT) {
       if (now < this.deadline) return;
       const plan = this.simPlan;
+      this.retainsTurn = false;
       this.beginChain(PHASE.SIM_CHAIN, now, this.stealthContacts());
       this.applyOpponentPlan(plan);
       return;
@@ -801,6 +801,7 @@ export class NavalTurns extends NavalBattle {
     if (this.phase !== PHASE.PLAYER) return this.reply(STATUS.BUSY);
 
     const contacts = this.stealthContacts();
+    this.retainsTurn = false;
     const status = this.turnOrder(command, argument, operation);
     if (status === STATUS.OK) this.beginChain(PHASE.PLAYER_CHAIN, now, contacts);
     return this.reply(status);
@@ -911,10 +912,14 @@ export class NavalCombatTurns extends NavalScoreTurns {
     return this.droneReserve[OPPONENT] > 0 && (!previous || this.slots[previous.slot] === previous);
   }
 
+  isTrackedByScan(unit, viewer) {
+    return this.scans[viewer] === unit.sector;
+  }
+
   visibleTo(unit, viewer) {
     if (unit.type === TYPE.SUB && unit.side !== viewer) {
       if (unit.fired) return true;
-      if (this.scans[viewer] === unit.sector) return true;
+      if (this.isTrackedByScan(unit, viewer)) return true;
       if (this.bomberStrike?.target === unit && this.bomberStrike.bomber.side === viewer) return true;
       if (unit.sector === homeSector(unit.side)) return false;
     }
@@ -1130,7 +1135,7 @@ export class NavalCombatTurns extends NavalScoreTurns {
 
   applyOpponentPlan(plan) {
     if (plan.type === REPORT.SCAN) {
-      this.scans[OPPONENT] = homeSector(OPPONENT);
+      this.scanSectors(OPPONENT);
       this.lastSimDrone = null;
       return STATUS.OK;
     }
@@ -1145,14 +1150,14 @@ export class NavalCombatTurns extends NavalScoreTurns {
     return status;
   }
 
-  scanPlayerSectors() {
-    this.scans[PLAYER] = homeSector(PLAYER);
+  scanSectors(side) {
+    this.scans[side] = homeSector(side);
   }
 
   turnOrder(command, argument, operation) {
     if (command === COMMAND.SCAN) {
       if (argument || operation) return STATUS.INVALID;
-      this.scanPlayerSectors();
+      this.scanSectors(PLAYER);
       return STATUS.OK;
     }
     const status = super.turnOrder(command, argument, operation);
@@ -1289,12 +1294,17 @@ export class NavalBomberTurns extends NavalCombatTurns {
     this.history?.endOrder(this, this.retainsTurn);
   }
 
-  scanPlayerSectors() {
+  scanSectors(side) {
+    super.scanSectors(side);
     for (const unit of this.slots) {
-      if (unit?.side === OPPONENT && unit.type === TYPE.SUB && unit.sector !== homeSector(OPPONENT)) {
-        unit.trackedByPlayerScan = true;
-      }
+      if (unit?.type !== TYPE.SUB || unit.side === side || unit.sector === homeSector(unit.side)) continue;
+      if (!this.visibleTo(unit, side)) this.retainsTurn = true;
+      unit.trackedByEnemyScan = true;
     }
+  }
+
+  isTrackedByScan(unit) {
+    return unit.trackedByEnemyScan === true;
   }
 
   visibleTo(unit, viewer) {
@@ -1303,7 +1313,7 @@ export class NavalBomberTurns extends NavalCombatTurns {
         || this.slots.some(contact => contact?.side === viewer && contact.type === TYPE.DRONE
           && contact.sector === unit.sector);
     }
-    return (viewer === PLAYER && unit.trackedByPlayerScan === true) || super.visibleTo(unit, viewer);
+    return super.visibleTo(unit, viewer);
   }
 
   resolveEngagementLoss(unit) {
@@ -1328,7 +1338,7 @@ export class NavalBomberTurns extends NavalCombatTurns {
     const bomberResupply = unit.type === TYPE.BOMBER && (unit.damaged || unit.hqSpent) && returningHome;
     const carrierRepair = unit.type === TYPE.CARRIER && unit.damaged && returningHome;
     super.finishMotion(unit);
-    if (returningHome && unit.type === TYPE.SUB) delete unit.trackedByPlayerScan;
+    if (returningHome && unit.type === TYPE.SUB) delete unit.trackedByEnemyScan;
     if (changingSector && unit.type === TYPE.BOMBER) delete unit.strikeRevealed;
     if (unit.repairedAtHome && unit.sector !== home) unit.repairedAtHome = false;
     if (carrierRepair || (bomberResupply && unit.damaged)) unit.repairedAtHome = true;

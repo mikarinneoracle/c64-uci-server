@@ -67,7 +67,7 @@ const REPORT_LINES = {
   [REPORT.DEPLOY_DRONE]: 'DEPLOY DRONE IN S*',
   [REPORT.FALLBACK]: 'FALLBACK',
   [REPORT.FIRE_TORPEDO]: 'TORPEDO ATTACK IN S*',
-  [REPORT.SCAN]: 'SCAN S*',
+  [REPORT.SCAN]: 'SCAN S2/S3',
   [REPORT.BOMBER_STRIKE]: 'BOMBER STRIKE IN S*',
   [REPORT.BOMBER_HQ_STRIKE]: 'BOMBER APPROACHING HQ',
 };
@@ -255,7 +255,7 @@ export class NavalTeletype {
       if (scanned && phase === PHASE.PLAYER_CHAIN && battle.event === EVENT.RADAR_SWEEP
         && !lines.includes(EVENT_LINES[EVENT.REVEAL])) {
         const sectors = [0, 1].filter(sector => battle.slots.some(unit => unit?.type === TYPE.SUB
-          && unit.side === SIM && unit.sector === sector && unit.trackedByPlayerScan));
+          && unit.side === SIM && unit.sector === sector && battle.isTrackedByScan(unit, PLAYER)));
         lines.push(sectors.length ? `SUB CONTACT IN ${sectors.map(sector => `S${sector + 1}`).join('/')}`
           : 'NO SUB CONTACTS IN S1/S2');
       }

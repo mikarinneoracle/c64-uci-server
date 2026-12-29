@@ -56,6 +56,8 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
   SUBs. `SCAN` (**SCAN S1/S2** in the PRG) tracks enemy SUBs outside their own
   home sector until they sink or return home. On the player's map, the player
   scans S1/S2 and the SIM scans S2/S3. Firing an HQ missile also reveals a SUB.
+  If a scan uncovers a SUB in S2, a ready BOMBER in that sector can use
+  `STRIKE` as the follow-up order.
 - Either side can move a BOMBER unseen through its own S1 and S2. A
   hostile DRONE in the same sector, arrival in enemy S3, or a successful
   `STRIKE` order against a revealed SUB exposes it. The exposure from
@@ -69,7 +71,9 @@ These rules apply to the BASIC V2 client and the graphical `scopr.prg`.
   payload. Returning home to S1 reloads the SUB or BOMBER and repairs a
   damaged BOMBER.
 - The defending SIM uses home-sector DRONEs and JETs to cover HQ. It needs
-  a free aircraft slot to deploy a reserve DRONE. The SIM can use a
+  a free aircraft slot to deploy a reserve DRONE. After player JETs shoot
+  down two newly launched home DRONEs in a row, the SIM changes its plan
+  while player JETs still threaten its home sector. The SIM can use a
   concealed BOMBER or SUB to approach the player's HQ.
 
 ## Tactical advice
